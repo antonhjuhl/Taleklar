@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Taleklar</title>
+<link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<header><div class="top wrap">
+<div class="brand"><img src="icon.svg" width="36" height="36" alt="">Taleklar</div>
+<nav><button data-page="home" class="selected"><i data-i="mic"></i>Diktér</button><button data-page="history"><i data-i="past"></i>Historik</button><button data-page="settings"><i data-i="sliders"></i>Indstillinger</button></nav>
+<div class="tools"><span id="connected"><b></b> Lokalt</span><button id="exit" class="icon" title="Afslut Taleklar" aria-label="Afslut Taleklar"><i data-i="power"></i></button></div>
+</div></header>
+<main class="wrap">
+<div id="warn" hidden></div>
+<section id="home">
+<div class="heading"><h1>Diktering</h1><button class="link" data-page="settings"><i data-i="mic"></i><span id="device"></span><i data-i="down"></i></button></div>
+<div class="grid">
+<article class="studio">
+<div class="between"><span id="source">Dansk</span><span id="modelTag"></span></div>
+<div class="focus">
+<div id="wave" aria-hidden="true"></div>
+<strong id="headline">Gør klar til diktering</strong>
+<div id="hint"></div>
+</div>
+<div class="actions"><button id="rec" class="lime"></button><button class="ghost" id="cancel" hidden>Annullér</button></div>
+<progress id="progress" max="100" value="0" hidden></progress>
+</article>
+<article class="card choose"><div class="between"><h2>Tekst, der indsættes</h2><i data-i="type"></i></div><div id="options"></div></article>
+</div>
+<div id="message" role="status"></div>
+<div class="heading sub"><h2>Seneste diktering</h2><button data-page="history" class="link">Se historik <i data-i="arrow"></i></button></div>
+<div id="recent"></div>
+</section>
+<section id="history" hidden>
+<div class="heading"><h1>Historik</h1><button id="clear" class="link red"><i data-i="trash"></i>Slet historik</button></div>
+<div class="search"><i data-i="search"></i><input id="find" placeholder="Søg i alle tekstversioner" aria-label="Søg i historikken"></div>
+<div id="list"></div><button id="more" class="plain" hidden>Vis flere</button>
+</section>
+<section id="settings" hidden>
+<div class="heading"><h1>Indstillinger</h1><span class="muted" id="saved">Gemmes automatisk</span></div>
+<div class="settings">
+<div class="stack">
+<article class="card">
+<h2><i data-i="mic"></i> Lyd og sprog</h2>
+<label for="mic">Mikrofon</label><div class="line"><select id="mic"></select><button class="plain icon" id="refresh" title="Find mikrofoner igen" aria-label="Find mikrofoner igen"><i data-i="refresh"></i></button></div>
+<div class="line listen"><button id="test" class="plain">Test mikrofon</button><meter id="meter" min="0" max="100" value="0"></meter></div>
+<small id="testInfo">Testen varer op til 12 sekunder. Lyden gemmes ikke.</small>
+<label for="lang">Talesprog</label><select id="lang"><option value="da">Dansk</option><option value="auto">Automatisk</option><option value="en">Engelsk</option><option value="sv">Svensk</option><option value="no">Norsk</option><option value="de">Tysk</option><option value="fr">Fransk</option><option value="es">Spansk</option></select>
+</article>
+<article class="card">
+<h2><i data-i="keyboard"></i> Genvej og indsættelse</h2>
+<div id="keys"><label for="mod">Global tastaturgenvej</label><div class="line"><select id="mod"><option>Ctrl+Alt</option><option>Ctrl+Shift</option><option>Alt+Shift</option></select><span>+</span><select id="key" aria-label="Sidste tast"></select></div></div>
+<label class="toggle" id="holdRow"><input type="checkbox" id="hold">Hold genvejen nede for at tale</label>
+<label class="toggle" id="pasteRow"><input type="checkbox" id="paste">Indsæt automatisk med Ctrl+V</label>
+<small>Genvejen erstatter indholdet i udklipsholderen. Brug Ctrl+V, hvis feltet ikke modtager teksten.</small>
+<label class="toggle"><input type="checkbox" id="auto">Start i baggrunden ved login</label>
+</article>
+<article class="card">
+<h2><i data-i="past"></i> Historik og privatliv</h2>
+<label for="days">Gem tekst lokalt</label><select id="days"><option value="0">Kun seneste i hukommelsen</option><option value="1">1 dag</option><option value="7">7 dage</option><option value="30">30 dage</option><option value="90">90 dage</option><option value="-1">Indtil jeg sletter den</option></select>
+<label>Versioner af hver diktering</label><div id="saves"></div>
+<small>Den valgte version følger altid med. Historikken ligger som en lokal tekstfil uden kryptering. Lyd gemmes ikke på disk.</small>
+</article>
+</div>
+<div class="stack">
+<article class="card">
+<h2><i data-i="chip"></i> Talemodel</h2>
+<p>Vælg en model til din computer. Efter hentning virker den offline.</p>
+<div id="models"></div>
+</article>
+<article class="card">
+<h2><i data-i="type"></i> Tekstbehandling</h2>
+<p>Som standard fjerner Taleklar fyldlyde og vælger de vigtigste sætninger. På korte indtalinger kan flere versioner være ens.</p>
+<div id="aiModel"></div>
+<label class="toggle"><input id="ai" type="checkbox">Brug lokal AI til omskrivning</label>
+<small>Tilvalget kan rette grammatik og skrive friere resuméer. Det tager længere tid og kan ændre betydningen. Tjek især tal og navne.</small>
+<label for="prompt">Egen instruktion til AI</label>
+<textarea id="prompt" maxlength="400" rows="3" placeholder="Fx Skriv i et klart og uformelt sprog."></textarea>
+<small>Ordret viser altid talemotorens udskrift, også når AI er slået til.</small>
+</article>
+<article class="card notes"><h2>Brug i andre programmer</h2><p id="use"></p><p>Luk blot fanen, når du er klar. Åbn Taleklar igen for at se historikken eller afslutte programmet.</p></article>
+</div>
+</div>
+</section>
+<footer><span id="version"></span><a href="/licenser" target="_blank" rel="noopener">Licenser</a></footer>
+</main>
+<div id="toast" role="status" hidden></div>
+</body></html>
