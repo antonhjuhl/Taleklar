@@ -25,9 +25,18 @@ if(token)sessionStorage.setItem('taleklar',token)
 history.replaceState(null,'',location.pathname)
 const modes={raw:['Original','Keep the speech model’s wording.'],clean:['Clean','Remove filler sounds and tidy punctuation.'],compact:['Compact','Shorten the message and keep the details.'],short:['Summary','Keep key points, tasks and deadlines.']}
 const models={base:['Base','60 MB','The smallest download. Best for quick tests.'],small:['Small','190 MB','Recommended for everyday dictation.'],turbo:['Turbo','574 MB','A larger model for demanding recordings.'],ai:['Qwen 3 · 1.7B','1.11 GB + runtime','Lightweight editing and concise rewrites.'],deep:['Qwen 3 · 4B Instruct','2.50 GB + runtime','More detailed summaries. Uses more memory.']}
+const writers=['ai','deep','editor','pro'],engines=['cuda','cudawrite','vulkan']
+Object.assign(models,{
+ editor:['Qwen 3.5 · 4B','2.74 GB','Contextual edits and structured notes.'],
+ pro:['Qwen 3.5 · 9B','5.68 GB','For complex dictation. With low NVIDIA memory, uses 4B if installed.'],
+ cuda:['NVIDIA speech','736 MB','Whisper with CUDA for compatible NVIDIA GPUs.'],
+ cudawrite:['NVIDIA writing','408 MB','Accelerate local writing. Install NVIDIA speech first.'],
+ vulkan:['Vulkan writing','31 MB','Optional alternative for a compatible graphics card.']
+})
 const themeMedia=matchMedia('(prefers-color-scheme: dark)')
 function theme(choice){
  document.documentElement.dataset.palette=choice==='system'?(themeMedia.matches?'midnight':'forest'):choice
+ if(typeof window.taleklarTheme==='function')window.taleklarTheme(document.documentElement.dataset.palette)
  document.querySelectorAll('#themes button').forEach(b=>b.setAttribute('aria-pressed',String(choice===b.dataset.theme)))
 }
 document.querySelectorAll('#themes button').forEach(b=>b.onclick=()=>update({Theme:b.dataset.theme}))
@@ -57,10 +66,46 @@ function showPage(name){
 }
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>showPage(b.dataset.page))
 function addOption(id,val,name){$(id).append(new Option(name||val,val))}
-addOption('key','Space','Space')
-for(const key of [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ',...Array.from({length:12},(_,i)=>'F'+(i+1))])addOption('key',key)
+function manualShortcut(){
+ const map={control:'Ctrl',ctrl:'Ctrl',alt:'Alt',shift:'Shift',win:'Win',super:'Win',meta:'Win',space:'Space',return:'Enter',esc:'Escape',del:'Delete',up:'ArrowUp',left:'ArrowLeft',right:'ArrowRight',down:'ArrowDown',pageup:'PageUp',pagedown:'PageDown',scrolllock:'ScrollLock',capslock:'CapsLock'}
+ let input=$('manual').value.trim().split(/\s*\+\s*/).map(s=>s.toLowerCase())
+ let combo=input.map(k=>map[k]||(k.startsWith('numpad')?'Numpad'+k.slice(6):k.slice(0,1).toUpperCase()+k.slice(1))).join('+')
+ if(combo)update({Hotkey:combo})
+}
+$('saveKey').onclick=manualShortcut
+$('manual').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();manualShortcut()}}
+let keyCapture=false
+const keyIntro=$('keyHelp').textContent
+function endKeyCapture(){
+ keyCapture=false;$('captureKey').classList.remove('recording')
+ $('combination').textContent=c?.Hotkey||'Record shortcut'
+ $('keyHelp').classList.remove('error');$('keyHelp').textContent=keyIntro
+}
+$('captureKey').onclick=()=>{
+ if(keyCapture){endKeyCapture();return}
+ keyCapture=true;$('combination').textContent='Press your shortcut…'
+ $('captureKey').classList.add('recording')
+ $('keyHelp').textContent='Hold modifiers, then press a key. Press Esc to cancel.'
+}
+$('captureKey').onblur=endKeyCapture
+$('resetKey').onclick=()=>update({Hotkey:'Ctrl+Alt+K'})
+window.addEventListener('keydown',e=>{
+ if(!keyCapture)return
+ e.preventDefault();e.stopPropagation()
+ if(e.repeat)return
+ if(e.key==='Escape'){endKeyCapture();return}
+ if(['Alt','Shift','Meta','Control','AltGraph'].includes(e.key)||[16,17,18,91,92,225].includes(e.keyCode))return
+ const mods=[e.ctrlKey?'Ctrl':'',e.altKey?'Alt':'',e.shiftKey?'Shift':'',e.metaKey?'Win':''].filter(Boolean)
+ const legacy=(e.keyCode>=48&&e.keyCode<=57)||(e.keyCode>=65&&e.keyCode<=90)?String.fromCharCode(e.keyCode):''
+ let physical=(e.code&&e.code!=='Unidentified'?e.code:'')||legacy||({32:'Space',9:'Tab',13:'Enter',45:'Insert',46:'Delete',8:'Backspace'})[e.keyCode]||(e.keyCode>=112&&e.keyCode<=135?'F'+(e.keyCode-111):'')||(/^[a-z0-9]$/i.test(e.key)?e.key.toUpperCase():e.key)
+ let key=physical.replace(/^Key([A-Z])$/,'$1').replace(/^Digit([0-9])$/,'$1')
+ if((!mods.length&&!/^(F([1-9]|1\d|2[0-4])|CapsLock|Pause|ScrollLock)$/.test(key))||!key){
+ $('keyHelp').textContent='Use a modifier such as Ctrl with this key, or press a function key.';$('keyHelp').classList.add('error');return}
+ const combo=mods.concat(key).join('+')
+ endKeyCapture();update({Hotkey:combo})
+},true)
 for(const [k,[name,desc]] of Object.entries(modes)){
- const b=button('mode','',()=>update({Mode:k}))
+ const b=button('mode','',()=>s.State==='recording'?act('mode',k):update({Mode:k}))
  b.id='mode-'+k
  const t=node('span','',name);t.append(node('small','',desc));b.append(node('span','radio'),t);$('options').append(b)
 
@@ -85,8 +130,10 @@ function fields(){
  for(const [n,[title]] of Object.entries(modes)){
   const b=$('mode-'+n);b.classList.toggle('active',c.Mode===n);b.setAttribute('aria-pressed',String(c.Mode===n))
  }
- const cut=c.Hotkey.lastIndexOf('+')
- $('mod').value=c.Hotkey.slice(0,cut);$('key').value=c.Hotkey.slice(cut+1)
+ if(!keyCapture)$('combination').textContent=c.Hotkey
+ $('manual').value=c.Hotkey
+ $('vocabulary').value=c.Vocabulary||''
+ $('gpuHelp').textContent=s.Platform==='Windows'?'Optional. NVIDIA engines use your GPU when memory is available. If it is busy, Taleklar can use the CPU.':'Optional. Speed up editing with a compatible Vulkan driver.'
  $('lang').value=c.Language;$('mic').value=c.Mic;$('days').value=c.Days
  $('device').textContent=$('mic').selectedOptions[0]?.textContent||'Microphone'
  for(const [id,key] of Object.entries({hold:'Hold',paste:'AutoPaste',auto:'Autostart'}))$(id).checked=c[key]
@@ -107,10 +154,10 @@ async function update(patch){
  catch(e){toast(e.message);fields();$('saved').textContent='Change not saved'}
  finally{saving=false;refresh()}
 }
-for(const [id,key] of Object.entries({mic:'Mic',lang:'Language',days:'Days',prompt:'Prompt',editing:'Editing',summary:'Summary',hold:'Hold',paste:'AutoPaste',auto:'Autostart'})){
+for(const [id,key] of Object.entries({mic:'Mic',lang:'Language',days:'Days',prompt:'Prompt',vocabulary:'Vocabulary',editing:'Editing',summary:'Summary',hold:'Hold',paste:'AutoPaste',auto:'Autostart'})){
  $(id).onchange=e=>update({[key]:e.target.type==='checkbox'?e.target.checked:id==='days'?+e.target.value:e.target.value})
 }
-$('mod').onchange=$('key').onchange=()=>update({Hotkey:$('mod').value+'+'+$('key').value})
+
 $('refresh').onclick=loadDevices
 async function act(op,Key){
  try{await api(op,{Key});if(op==='exit'){exit=true;document.querySelector('main').replaceChildren(node('h1','heading','Taleklar has closed.'));document.querySelector('header').hidden=true;return}
@@ -126,37 +173,45 @@ function modelList(){
  const sig=JSON.stringify([s.Ready,s.Download,s.Progress,c.Model,c.Editing,c.Summary])
  if(lastModelView===sig)return
  lastModelView=sig
- $('models').replaceChildren();$('aiModel').replaceChildren()
+ $('engines').replaceChildren();$('models').replaceChildren();$('aiModel').replaceChildren()
  for(const [id,val] of [['editing',c.Editing],['summary',c.Summary]]){
   const box=$(id);box.replaceChildren(new Option('Local rules · instant','local'))
-  for(const key of ['ai','deep']){
+  for(const key of writers){
    const opt=new Option(models[key][0]+(s.Ready[key]?'':' · download below'),key)
    opt.disabled=!s.Ready[key];box.append(opt)
   }
   box.value=val
  }
  for(const [k,[title,size,desc]] of Object.entries(models)){
+  if(engines.includes(k)&&!(k in s.Ready))continue
   const box=node('div','model'),line=node('div','between'),left=node('div'),tools=node('div','line')
   left.append(node('strong','',title),node('small','',size+' · '+(s.Ready[k]?'Installed':'Available')))
   if(c.Model===k)tools.append(node('span','active','Selected'))
   if(s.Ready[k]){
-   if(k!==c.Model&&!['ai','deep'].includes(k))tools.append(button('plain','Use',()=>update({Model:k})))
+   if(k!==c.Model&&!writers.includes(k)&&!engines.includes(k))tools.append(button('plain','Use',()=>update({Model:k})))
    const del=button('icon','',()=>{if(confirm('Remove '+title+' from this computer? Your history will be kept.'))act('forget',k)},'trash')
    del.ariaLabel=del.title='Remove '+title;tools.append(del)
   }else if(s.Download===k){tools.append(button('plain','Stop · '+s.Progress+' %',()=>act('cancelGet')))}
   else{
    const get=button('plain','Download',()=>act('get',k),'download')
-   get.disabled=!!s.Download;tools.append(get)
+   get.disabled=!!s.Download||k==='cudawrite'&&!s.Ready.cuda;tools.append(get)
   }
   line.append(left,tools);box.append(line,node('small','',desc))
   if(s.Download===k){const p=node('progress');p.value=s.Progress;p.max=100;box.append(p)}
-  $(['ai','deep'].includes(k)?'aiModel':'models').append(box)
+  $(engines.includes(k)?'engines':writers.includes(k)?'aiModel':'models').append(box)
  }
 }
 function draw(){
  const ready=s.Ready[c.Model],busy=s.State==='working',recording=s.State==='recording',testing=s.State==='test',loading=!ready&&!!s.Download
  const time=new Date(Math.max(0,Date.now()-s.Since)).toISOString().slice(14,19)
  $('warn').textContent=s.Warning;$('warn').hidden=!s.Warning
+ const localMode=s.CurrentMode||c.Mode
+ for(const n of Object.keys(modes)){
+ const btn=$('mode-'+n);btn.classList.toggle('active',n===localMode);btn.setAttribute('aria-pressed',String(n===localMode));btn.disabled=busy||testing
+ }
+ $('source').textContent=$('lang').selectedOptions[0].textContent+'  ·  '+modes[localMode][0]
+ $('latency').hidden=!s.Elapsed||s.State!=='idle'
+ $('latency').textContent=(s.Elapsed/1000).toFixed(1)+' s after stop'+(s.Engine?'  ·  '+s.Engine:'')
  $('test').textContent=testing?'Stop test · '+time:'Test microphone'
  $('test').disabled=busy||recording
  $('testInfo').textContent=testing?'Speak and watch the meter.':s.Message.includes('icrophone')||s.Message.includes('signal')?s.Message:'Up to 12 seconds. Audio is never saved.'
@@ -171,7 +226,7 @@ function draw(){
  $('progress').hidden=!loading;$('progress').value=s.Progress
  let title='Ready to listen',hint='',label='Start dictation',icon='mic'
  if(recording||testing){title=(testing?'Microphone test':'Recording')+' · '+time;hint='Audio is processed on your device.';label=testing?'Stop test':'Stop and transcribe';icon='stop'}
- else if(busy){title='Transcribing…';hint='Processing on this device.';label='Working';icon='wave'}
+ else if(busy){title=(s.Stage||'Processing')+'…';hint=s.Stage==='Writing'?'Preparing '+modes[localMode][0]+' on your device.':'Recognizing speech on your device.';label='Working';icon='wave'}
  else if(loading){title='Downloading '+models[s.Download][0]+' · '+s.Progress+' %';hint='Verifying the download before use.';label='Cancel download';icon='stop'}
  else if(!ready){title='Get your speech model';hint='Download a model once. Dictate offline from then on.';label='Download '+models[c.Model][0]+' · '+models[c.Model][1];icon='download'}
  else if(s.Platform==='Wayland'||s.Warning){hint='Dictate here or use your desktop shortcut.'}
@@ -179,7 +234,7 @@ function draw(){
  if(hint)$('hint').textContent=hint
  else{
   const keys=c.Hotkey.split('+').map(k=>node('kbd','',k))
-  $('hint').replaceChildren(c.Hold?'Hold ':'Press ',keys[0],' + ',keys[1],' + ',keys[2],' in a text field')
+  $('hint').replaceChildren(c.Hold?'Hold ':'Press ',...keys.flatMap((k,i)=>i?[' + ',k]:[k]),' in a text field')
  }
  if($('rec').textContent!==label)$('rec').replaceChildren(svg(icon),label)
  $('message').textContent=s.Message
@@ -198,6 +253,17 @@ function result(r){
   if(k==='short'&&r.PreviousShort){const d=node('details');d.append(node('summary','','View earlier summary'),node('p','',r.PreviousShort));caption.append(d)}
  }else if(r.Engines?.[k])caption.textContent=models[r.Engines[k]][0]
  else if(k!=='raw')caption.textContent=r.AI&&!r.Engines?'Saved version':'Local rules'
+ if(k!=='raw'&&!r.Rebuilt?.includes('raw')){
+ const role=k==='short'?c.Summary:c.Editing,wait=s.Refining===r.ID&&s.RefineMode===k
+ if(role!=='local'){
+ const edit=button('link',wait?'Writing…':r.Engines?.[k]?'Rewrite':'Edit with '+models[role][0],()=>act('rewrite',r.ID+'/'+k))
+ edit.disabled=wait||s.State!=='idle'
+ caption.append(edit)
+ if(!wait&&!r.Engines?.[k]&&r.Edition>=3&&r.Texts.raw.trim().split(/\s+/).length>=5&&k!==r.Mode&&s.State==='idle'&&s.Refining===''&&box.isConnected&&!r.attempted?.[k]){
+ r.attempted??={};r.attempted[k]=true;act('rewrite',r.ID+'/'+k)
+ }
+ }
+ }
  Array.from(tabs.children).forEach((b,i)=>{b.classList.toggle('active',k===all[i]);b.setAttribute('aria-pressed',String(k===all[i]))})}
  for(const k of all)tabs.append(button('',modes[k][0],()=>select(k)))
  select(active[r.ID]||(all.includes(r.Mode)?r.Mode:'raw'))
@@ -223,7 +289,7 @@ function showList(){
 }
 $('find').oninput=()=>{limit=20;showList()}
 $('more').onclick=()=>{limit+=20;showList()}
-let timer,running=false,immediate=false
+let renderedInfo="",timer,running=false,immediate=false
 async function refresh(){
  if(exit)return
  if(running){immediate=true;return}
@@ -237,7 +303,8 @@ async function refresh(){
    previousConfig=JSON.stringify(s.Config);fields()
   }
   if(init)await loadDevices()
-  if(s.Revision!==priorRev){
+  const marker=JSON.stringify([s.Revision,s.Refining,s.RefineMode,c.Editing,c.Summary,s.State==='idle'])
+  if(marker!==renderedInfo){renderedInfo=marker
    const data=await api('history');items=data.items||[];last=data.last||items[0];priorRev=s.Revision
    $('recent').replaceChildren(last?result(last):empty('No dictations yet','Record something to compare all four versions and copy the one you need.'))
    showList()
@@ -247,7 +314,7 @@ async function refresh(){
  }catch(e){$('warn').hidden=false;$('warn').textContent='Disconnected. Reopen Taleklar.'}
  finally{
   running=false
-  const delay=immediate?10:document.hidden?4000:['recording','test'].includes(s?.State)?110:s?.Download||s?.State==='working'?450:1800
+  const delay=immediate?10:document.hidden?4000:['recording','test'].includes(s?.State)?110:s?.Download||s?.Refining||s?.State==='working'?450:1800
   immediate=false;timer=setTimeout(refresh,delay)
  }
 }

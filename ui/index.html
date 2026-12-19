@@ -27,9 +27,9 @@
 <div class="actions"><button id="rec" class="lime"></button><button class="ghost" id="cancel" hidden>Cancel</button></div>
 <progress id="progress" max="100" value="0" hidden></progress>
 </article>
-<article class="card choose"><div class="between"><h2>Format to insert</h2><i data-i="type"></i></div><div id="options"></div><small class="four">All four versions are available after every recording.</small></article>
+<article class="card choose"><div class="between"><h2>Format to insert</h2><i data-i="type"></i></div><div id="options"></div><small class="four">All four versions stay available. Change the format while recording for this dictation only.</small></article>
 </div>
-<div id="message" role="status"></div>
+<div id="message" role="status"></div><small id="latency" hidden></small>
 <div class="heading sub"><h2>Latest dictation</h2><button data-page="history" class="link">View history <i data-i="arrow"></i></button></div>
 <div id="recent"></div>
 </section>
@@ -56,7 +56,9 @@
 </article>
 <article class="card">
 <h2><i data-i="keyboard"></i> Shortcut and paste</h2>
-<div id="keys"><label for="mod">Global shortcut</label><div class="line"><select id="mod"><option>Ctrl+Alt</option><option>Ctrl+Shift</option><option>Alt+Shift</option></select><span>+</span><select id="key" aria-label="Shortcut key"></select></div></div>
+<div id="keys"><label for="captureKey">Global shortcut</label>
+<div class="line"><button class="plain" id="captureKey"><i data-i="keyboard"></i><span id="combination">Record shortcut</span></button><button class="link" id="resetKey">Reset</button></div>
+<small id="keyHelp">Click and press your shortcut. Use modifiers with a key, or a function key by itself. Esc cancels.</small><details class="manualShortcut"><summary>Type a shortcut instead</summary><div class="line"><input id="manual" maxlength="60" aria-label="Custom shortcut" placeholder="Ctrl+Shift+9"><button class="plain" id="saveKey">Apply</button></div><small>Use Ctrl, Alt, Shift or Win with a letter, digit, arrow, Space or another named key. F1–F24 can be used alone. Some combinations are reserved by your system.</small></details></div>
 <label class="toggle" id="holdRow"><input type="checkbox" id="hold">Hold the shortcut to talk</label>
 <label class="toggle" id="pasteRow"><input type="checkbox" id="paste">Paste automatically with Ctrl+V</label>
 <small>Using the shortcut replaces your clipboard. If the text does not appear, press Ctrl+V.</small>
@@ -67,24 +69,25 @@
 <label for="days">Keep dictations for</label><select id="days"><option value="0">This session only (latest recording)</option><option value="1">1 day</option><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option><option value="-1">Until I delete them</option></select>
 <small>All four versions are kept together. History is stored locally as unencrypted text. Your audio stays in memory during processing.</small>
 </article>
+<article class="card"><h2><i data-i="chip"></i> Hardware acceleration</h2><p id="gpuHelp"></p><div id="engines"></div></article>
 <article class="card notes"><h2>Using Taleklar</h2><p id="use"></p><p>Close this window to keep the shortcut active in the background. Launch Taleklar again to reopen it. The power button quits the app.</p></article>
 </div>
 <div class="stack">
 <article class="card">
 <h2><i data-i="chip"></i> Speech recognition</h2>
 <p>Choose one speech model. Once downloaded, it works offline.</p>
-<div id="models"></div>
+<label for="vocabulary">Names and vocabulary</label><textarea id="vocabulary" maxlength="300" rows="2" placeholder="Names, products, abbreviations"></textarea><small>Spelling hints for AI editing and the optional NVIDIA speech engine. Keep this list short and relevant.</small><div id="models"></div>
 </article>
 <article class="card">
 <h2><i data-i="type"></i> Writing and summaries</h2>
-<p>Local rules keep original sentences, with priority given to lists, actions and deadlines. Download a model for more flexible wording.</p>
+<p>Whisper hears the words. A writing model then edits the transcript locally. It uses context to fix speech errors and groups multiple requests into bullet points.</p>
 <label for="editing">Clean and Compact</label><select id="editing"></select>
-<label for="summary">Summary</label><select id="summary"></select>
-<small>Use a larger model for summaries while keeping cleanup fast. Check names, amounts and deadlines when accuracy matters.</small>
+<small>Clean keeps the details and corrects grammar. Compact removes repetition and groups related requests.</small><label for="summary">Summary</label><select id="summary"></select>
+<small>Summary keeps key decisions, actions and deadlines. Local rules select sentences without interpreting their meaning. Review important details against Original.</small>
 <label for="prompt">Writing instructions</label>
 <textarea id="prompt" maxlength="400" rows="2" placeholder="Keep the tone warm and professional."></textarea>
 <small>Custom instructions apply to AI models only. Original always shows the speech model’s transcript.</small>
-<div id="aiModel"></div>
+<p>Only your selected format waits for AI. The other versions start with local rules. Select any of them to edit it on demand.</p><div id="aiModel"></div>
 </article>
 </div></div>
 </section>
