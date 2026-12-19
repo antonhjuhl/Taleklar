@@ -44,9 +44,7 @@ func takeLock(path string) (*os.File, error) {
 	}
 	return os.NewFile(uintptr(h), path), nil
 }
-func openURL(url string) {
-	shell.NewProc("ShellExecuteW").Call(0, uintptr(unsafe.Pointer(wide("open"))), uintptr(unsafe.Pointer(wide(url))), 0, 0, 1)
-}
+
 func showError(s string) {
 	u("MessageBoxW", 0, uintptr(unsafe.Pointer(wide(s))), uintptr(unsafe.Pointer(wide("Taleklar"))), 16)
 }
@@ -97,10 +95,10 @@ func copyClipboard(s string) bool {
 }
 func deliver(text, target string, paste bool) string {
 	if !copyClipboard(text) {
-		return "Åbn Taleklar for at kopiere teksten."
+		return "Open Taleklar to copy your text."
 	}
 	if !paste {
-		return "Kopieret til udklipsholderen."
+		return "Copied to clipboard."
 	}
 	held := func() bool {
 		return (u("GetAsyncKeyState", 17)|u("GetAsyncKeyState", 18)|u("GetAsyncKeyState", 16))&0x8000 != 0
@@ -109,10 +107,10 @@ func deliver(text, target string, paste bool) string {
 		time.Sleep(25 * time.Millisecond)
 	}
 	if target == "0" || activeTarget() != target {
-		return "Vinduet skiftede. Brug Ctrl+V."
+		return "Window changed. Press Ctrl+V."
 	}
 	if held() {
-		return "Kopieret. Brug Ctrl+V."
+		return "Copied. Press Ctrl+V."
 	}
 	type input struct {
 		Kind, Pad uint32
@@ -122,9 +120,9 @@ func deliver(text, target string, paste bool) string {
 	}
 	seq := [4]input{{Kind: 1, Key: 17}, {Kind: 1, Key: 86}, {Kind: 1, Key: 86, Flags: 2}, {Kind: 1, Key: 17, Flags: 2}}
 	if u("SendInput", 4, uintptr(unsafe.Pointer(&seq[0])), unsafe.Sizeof(seq[0])) != 4 {
-		return "Kopieret. Brug Ctrl+V."
+		return "Copied. Press Ctrl+V."
 	}
-	return "Indsat · også kopieret"
+	return "Pasted and copied"
 }
 
 type point struct{ X, Y int32 }
@@ -216,7 +214,7 @@ func desktop(a *App) {
 			mods, k := hotcode(a.s.Config.Hotkey)
 			key = k
 			if u("RegisterHotKey", hwnd, 1, mods|0x4000, key) == 0 {
-				a.s.Warning = "Genvejen er optaget. Vælg en anden under Indstillinger."
+				a.s.Warning = "Shortcut already in use. Choose another in Settings."
 				if _, err := os.Stat(a.path("valg.json")); os.IsNotExist(err) {
 					for _, alt := range []string{"Ctrl+Alt+F9", "Ctrl+Shift+F8", "Ctrl+Alt+F10"} {
 						m, k := hotcode(alt)
@@ -253,8 +251,8 @@ func desktop(a *App) {
 				menu := u("CreatePopupMenu")
 				var p point
 				u("GetCursorPos", uintptr(unsafe.Pointer(&p)))
-				u("AppendMenuW", menu, 0, 1, uintptr(unsafe.Pointer(wide("Åbn Taleklar"))))
-				u("AppendMenuW", menu, 0, 2, uintptr(unsafe.Pointer(wide("Afslut"))))
+				u("AppendMenuW", menu, 0, 1, uintptr(unsafe.Pointer(wide("Open Taleklar"))))
+				u("AppendMenuW", menu, 0, 2, uintptr(unsafe.Pointer(wide("Quit"))))
 				u("SetForegroundWindow", hwnd)
 				n := u("TrackPopupMenu", menu, 0x102, uintptr(p.X), uintptr(p.Y), 0, hwnd, 0)
 				u("DestroyMenu", menu)
@@ -303,10 +301,10 @@ func desktop(a *App) {
 			color = 0xb3f4bb
 			if state == "recording" {
 				sec := (time.Now().UnixMilli() - since) / 1000
-				caption = fmt.Sprintf("●   Optager    %02d:%02d    %s", sec/60, sec%60, strings.Repeat("ı", 1+level/8))
+				caption = fmt.Sprintf("●   Recording    %02d:%02d    %s", sec/60, sec%60, strings.Repeat("ı", 1+level/8))
 				color = 0x8cafff
 			} else if state == "working" {
-				caption = "Skriver lokalt …"
+				caption = "Processing locally …"
 			} else if time.Now().After(until) {
 				u("KillTimer", hwnd, 1)
 				u("ShowWindow", hwnd, 0)
@@ -329,7 +327,7 @@ func desktop(a *App) {
 	u("RegisterClassW", uintptr(unsafe.Pointer(&wc)))
 	hwnd := u("CreateWindowExW", 0x08000088, uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(wide("Taleklar"))), 0x80000000, 0, 0, 340, 48, 0, 0, inst, 0)
 	if hwnd == 0 {
-		showError("Taleklar kunne ikke oprette statusvinduet.")
+		showError("Could not open the recording indicator.")
 		return
 	}
 	handle.Store(hwnd)
@@ -344,7 +342,7 @@ func desktop(a *App) {
 	if icon.Icon == 0 {
 		icon.Icon = u("LoadIconW", 0, 32512)
 	}
-	copy(icon.Tip[:], syscall.StringToUTF16("Taleklar · Klik for at åbne"))
+	copy(icon.Tip[:], syscall.StringToUTF16("Taleklar · Click to open"))
 	tray(0)
 	refreshKeys(a)
 	go func() { <-a.quit; u("PostMessageW", hwnd, 0x8004, 0, 0) }()

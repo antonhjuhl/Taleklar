@@ -11,6 +11,32 @@ var numbers = regexp.MustCompile(`\d+(?:[.,:]\d+)*`)
 // Reject conspicuous changes. These checks cannot guarantee semantic accuracy.
 func plausible(raw, result, mode, language string) bool {
 	a, b := strings.ToLower(raw), strings.ToLower(result)
+	if mode != "clean" {
+		if generic.MatchString(b) {
+			return false
+		}
+		resultWords := word.FindAllString(b, -1)
+		for _, line := range sentences(a) {
+			if generic.MatchString(line) {
+				continue
+			}
+			for _, w := range listWords(line) {
+				if !slices.Contains(resultWords, w) {
+					return false
+				}
+			}
+			for _, v := range numbers.FindAllString(line, -1) {
+				if !slices.Contains(numbers.FindAllString(b, -1), v) {
+					return false
+				}
+			}
+			for _, v := range timeWord.FindAllString(line, -1) {
+				if !strings.Contains(b, strings.Trim(v, " .,?!")) {
+					return false
+				}
+			}
+		}
+	}
 	in, out := " "+strings.Join(word.FindAllString(a, -1), " ")+" ", " "+strings.Join(word.FindAllString(b, -1), " ")+" "
 	inputNumbers := numbers.FindAllString(a, -1)
 	for _, v := range numbers.FindAllString(b, -1) {
@@ -26,7 +52,10 @@ func plausible(raw, result, mode, language string) bool {
 			return false
 		}
 	}
-	for _, v := range []string{"ikke", "aldrig", "ingen", "not", "never"} {
+	if negative.MatchString(a) != negative.MatchString(b) {
+		return false
+	}
+	for _, v := range []string{"ikke", "aldrig", "ingen", "not", "never", "without", "unless", "except"} {
 		if strings.Contains(out, " "+v+" ") != strings.Contains(in, " "+v+" ") {
 			return false
 		}
@@ -47,5 +76,19 @@ func plausible(raw, result, mode, language string) bool {
 			}
 		}
 	}
+	if mode == "short" {
+		return common > 0 && common*2 >= total
+	}
 	return total == 0 || common*3 >= total
+}
+
+func removeEmptyBullets(out string) string {
+	var keep []string
+	for _, line := range strings.Split(out, "\n") {
+		value := strings.TrimLeft(line, " -*•\t")
+		if value != "" && !generic.MatchString(value) {
+			keep = append(keep, line)
+		}
+	}
+	return strings.TrimSpace(strings.Join(keep, "\n"))
 }

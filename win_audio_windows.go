@@ -28,7 +28,7 @@ type waveHdr struct {
 }
 
 func devices() []Device {
-	out := []Device{{"default", "Systemets standard"}}
+	out := []Device{{"default", "System default"}}
 	count, _, _ := mm.NewProc("waveInGetNumDevs").Call()
 	for i := uintptr(0); i < count; i++ {
 		var caps struct {
@@ -49,14 +49,14 @@ func record(mic string, stop <-chan struct{}, feed func([]byte)) error {
 	if mic != "default" {
 		i, e := strconv.ParseUint(mic, 10, 32)
 		if e != nil {
-			return errors.New("Vælg en mikrofon.")
+			return errors.New("Choose a microphone.")
 		}
 		dev = uintptr(i)
 	}
 	var h uintptr
 	format := waveFormat{1, 1, 16000, 32000, 2, 16, 0}
 	if n, _, _ := mm.NewProc("waveInOpen").Call(uintptr(unsafe.Pointer(&h)), dev, uintptr(unsafe.Pointer(&format)), 0, 0, 0); n != 0 {
-		return fmt.Errorf("Kan ikke åbne mikrofonen (kode %d). Tjek mikrofonvalg og Windows' adgang til mikrofonen.", n)
+		return fmt.Errorf("Cannot open microphone (code %d). Check the device and Windows microphone access.", n)
 	}
 	var pin runtime.Pinner
 	defer pin.Unpin()
@@ -78,15 +78,15 @@ func record(mic string, stop <-chan struct{}, feed func([]byte)) error {
 		b.Data = &data[i][0]
 		b.Size = uint32(len(data[i]))
 		if n, _, _ := mm.NewProc("waveInPrepareHeader").Call(h, uintptr(unsafe.Pointer(b)), size); n != 0 {
-			return errors.New("Kunne ikke klargøre mikrofonen.")
+			return errors.New("Could not prepare microphone.")
 		}
 		prepared++
 		if n, _, _ := waveAdd.Call(h, uintptr(unsafe.Pointer(b)), size); n != 0 {
-			return errors.New("Mikrofonen modtager ikke lyd.")
+			return errors.New("Microphone is not receiving audio.")
 		}
 	}
 	if n, _, _ := mm.NewProc("waveInStart").Call(h); n != 0 {
-		return errors.New("Mikrofonen kunne ikke startes.")
+		return errors.New("Could not start microphone.")
 	}
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
@@ -112,7 +112,7 @@ func record(mic string, stop <-chan struct{}, feed func([]byte)) error {
 			if !end {
 				b.Bytes = 0
 				if n, _, _ := waveAdd.Call(h, uintptr(unsafe.Pointer(b)), size); n != 0 {
-					return errors.New("Forbindelsen til mikrofonen blev afbrudt.")
+					return errors.New("Microphone disconnected.")
 				}
 			}
 			i = (i + 1) % len(headers)
@@ -121,7 +121,7 @@ func record(mic string, stop <-chan struct{}, feed func([]byte)) error {
 			return nil
 		}
 		if time.Since(last) > 4*time.Second {
-			return errors.New("Mikrofonen svarer ikke. Prøv en anden enhed.")
+			return errors.New("Microphone is not responding. Try another device.")
 		}
 	}
 }

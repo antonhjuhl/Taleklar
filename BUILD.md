@@ -1,31 +1,34 @@
-# Byg Taleklar
+# Build Taleklar 0.2.0
 
-Kildepakken indeholder brugerflade, Go-kode, test, C++-kilde til det lokale lydprogram, komprimerede CPU-programmer til Windows og Linux og Windows-ikonet som en Go-ressource. Tale- og tekstmodeller medfølger ikke. Programmet kan bygges med Go 1.24 eller nyere uden CGo og eksterne Go-moduler. Denne version er bygget med Go 1.27.5. Node bruges kun til pakning og genbygning af ressourcer.
+The two release targets are Windows x64 and CachyOS x64. Use Go 1.24 or newer and Node.js 24 for packaging. The app builds without CGo. Go downloads the pinned modules listed in go.mod. The repository includes compressed CPU speech engines and Windows resources. Model weights are downloaded separately from the app.
 
-## Fra kildemappen på Linux
+## Build from a Linux shell
 
 ```sh
 mkdir -p dist
-go test ./...
+go mod verify
+CGO_ENABLED=0 go test ./...
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -H=windowsgui" -o dist/Taleklar.exe .
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/taleklar .
-node build/deb.mjs dist/taleklar dist/taleklar_0.1.0_amd64.deb dist/Taleklar-linux-x64.tar.gz
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o taleklar .
+node build/cachyos.mjs taleklar dist/taleklar-0.2.0-1-x86_64.pkg.tar.zst
 ```
 
-På Windows i PowerShell skal miljøvariabler sættes med f.eks. `$env:GOOS="windows"` før hver kommando. Fjern de tilsvarende præfikser fra kommandolinjerne. Kør test på den aktuelle værtsplatform.
+On Windows use PowerShell and set environment variables separately, for example `$env:GOOS="windows"`. Run tests for the host system before cross-compiling.
 
-## Talemotor
+## Rebuild the speech engine
 
-`bundle/windows.gz` og `bundle/linux.gz` er komprimerede, statisk byggede versioner af `engine/listen.cpp` og [whisper.cpp b5907](https://github.com/ggml-org/whisper.cpp/tree/b5907). Hent [kildearkivet](https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/refs/tags/b5907) med SHA-256 `6896da37782405144d9c26160d51bac9eca265dfe6b15c744b25342aa46fd56b`. Brug Zig 0.14.1 og Node. Fra kildemappen, med en frisk udpakket kilde i nabomappen, køres følgende.
+The files `bundle/windows.gz` and `bundle/linux.gz` are static builds of `engine/listen.cpp` with [whisper.cpp b5907](https://github.com/ggml-org/whisper.cpp/tree/b5907). Extract the [source archive](https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/refs/tags/b5907) next to this project. The archive SHA-256 is `6896da37782405144d9c26160d51bac9eca265dfe6b15c744b25342aa46fd56b`. Use Zig 0.14.1 and Node.js.
 
 ```sh
 node build/engine.mjs windows ../whisper.cpp-b5907 zig
 node build/engine.mjs linux ../whisper.cpp-b5907 zig
 ```
 
-Brug en ren byggemappe ved skift af compiler eller flag. Processen læser 16 kHz 16-bit mono-PCM direkte fra stdin og skriver UTF-8 til stdout. Modellen åbnes via et relativt filnavn fra programmets datamappe.
+Use a fresh build directory after changing compiler versions or flags. The executable consumes signed 16-bit mono PCM at 16 kHz via stdin and emits UTF-8. It opens the model relative to its working directory.
 
-Windows-ikonet kan genbygges i en Visual Studio Developer PowerShell med Windows SDK's rc.exe og .NET Frameworks cvtres.exe.
+## Rebuild Windows resources
+
+Use a Developer PowerShell with the Windows SDK, rc.exe and .NET Framework cvtres.exe.
 
 ```powershell
 node build/icons.mjs
@@ -34,13 +37,11 @@ rc.exe /nologo /fo app.res build/app.rc
 node build/coff.mjs
 ```
 
-## Test
+## Testing
 
-`go test ./...` tester tekstrensning, versionsvalg, udløb, lydniveau, adgang til lokal API og filtrering af modelresultater. Den valgfrie integrationstest bruger kun en særskilt testmappe. Miljøvariablen `TALEKLAR_FIXTURES` skal pege på en absolut sti med `sample.pcm` og `ggml-small-q5_1.bin`. Optagelsen skal indeholde en dansk besked om at flytte et møde til fredag kl. 10. På Windows testes AI med `TALEKLAR_TEST_AI=yes` og filerne `llama.zip` og `qwen.gguf` fra de versioner, der er angivet i models.go. Testen opretter historik og pakker filer ud i testmappen.
+Run `go test ./...` for cleanup, summary selection, history migration, retention, audio levels, local API authorization and checks on generated text. Point `TALEKLAR_HOME` at a dedicated test directory to isolate a manual run. Use `--background` to skip opening the window or `--toggle` from a desktop shortcut.
 
-Ved manuel test kan `TALEKLAR_HOME` pege på en dedikeret datamappe. Start med `--background` uden at åbne fanen eller med `--toggle` fra en systemgenvej. Brug en normal opstart til opsætning.
+The optional integration test writes to a separate directory. Set `TALEKLAR_FIXTURES` to an absolute path containing `sample.pcm` and `ggml-small-q5_1.bin`. The test expects Danish speech about moving a meeting to Friday at 10. On Windows, set `TALEKLAR_TEST_AI=yes` with the matching `llama.zip`, `qwen.gguf` and optional `qwen4.gguf` from models.go. Never point tests at a personal history folder.
 
-## Distribution
-
-GitHub Actions-filen i .github/workflows kan startes manuelt fra et repository. Den bygger programmerne og samler et installationsarkiv som workflow-artefakt. Den opretter ingen offentlig release. Brug kun kildepakkens indhold til en eventuel udgivelse. Modeller og personlige data hører ikke hjemme i Git.
+The manual GitHub Actions workflow builds both files, inspects the CachyOS package and tests opening a Linux window on a virtual display. It only creates a workflow artifact. Public releases are published separately.
 

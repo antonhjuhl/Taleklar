@@ -42,8 +42,7 @@ func takeLock(path string) (*os.File, error) {
 	}
 	return f, nil
 }
-func openURL(url string) { exec.Command("xdg-open", url).Run() }
-func notify(s string)    { go exec.Command("notify-send", "-t", "3000", "Taleklar", s).Run() }
+func notify(s string) { go exec.Command("notify-send", "-t", "3000", "Taleklar", s).Run() }
 func autostart(on bool) error {
 	exe, e := os.Executable()
 	if e != nil {
@@ -62,7 +61,7 @@ func autostart(on bool) error {
 		return e
 	}
 	if strings.ContainsAny(exe, "\n\r\"%$`\\") {
-		return errors.New("Flyt Taleklar til en enkel sti uden specialtegn.")
+		return errors.New("Move Taleklar to a path without special characters.")
 	}
 	if e = os.MkdirAll(filepath.Dir(path), 0700); e != nil {
 		return e
@@ -70,7 +69,7 @@ func autostart(on bool) error {
 	return atomicWrite(path, []byte("[Desktop Entry]\nType=Application\nName=Taleklar\nExec=\""+exe+"\" --background\n"), 0600)
 }
 func devices() []Device {
-	out := []Device{{"default", "Systemets standard"}}
+	out := []Device{{"default", "System default"}}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	b, e := exec.CommandContext(ctx, "pactl", "-f", "json", "list", "sources").Output()
@@ -103,7 +102,7 @@ func record(mic string, stop <-chan struct{}, feed func([]byte)) error {
 		return e
 	}
 	if e = cmd.Start(); e != nil {
-		return errors.New("Installér pulseaudio-utils for at bruge mikrofonen.")
+		return errors.New("Install libpulse to use your microphone.")
 	}
 	finished := make(chan struct{})
 	defer close(finished)
@@ -129,7 +128,7 @@ func record(mic string, stop <-chan struct{}, feed func([]byte)) error {
 	case <-stop:
 		return nil
 	default:
-		return errors.New("Kontrollér mikrofonen og lydsystemet (PulseAudio eller PipeWire med Pulse).")
+		return errors.New("Check your microphone and PulseAudio or PipeWire Pulse service.")
 	}
 }
 func activeTarget() string {
@@ -148,14 +147,14 @@ func deliver(text, target string, paste bool) string {
 	}
 	cmd.Stdin = strings.NewReader(text)
 	if cmd.Run() != nil {
-		return "Åbn Taleklar for at kopiere teksten."
+		return "Open Taleklar to copy your text."
 	}
 	if paste && target != "" && !wayland() && activeTarget() == target {
 		if exec.Command("xdotool", "key", "--clearmodifiers", "ctrl+v").Run() == nil {
-			return "Indsat · også kopieret"
+			return "Pasted and copied"
 		}
 	}
-	return "Kopieret. Brug Ctrl+V."
+	return "Copied. Press Ctrl+V."
 }
 
 var renew = make(chan struct{}, 1)
@@ -170,7 +169,7 @@ func desktop(a *App) {
 	exe, _ := os.Executable()
 	if wayland() {
 		a.Lock()
-		a.s.Warning = "Wayland · Opret en systemgenvej til " + exe + " --toggle og indsæt derefter med Ctrl+V."
+		a.s.Warning = "Wayland · Assign a desktop shortcut to " + exe + " --toggle and paste with Ctrl+V."
 		a.Unlock()
 		<-a.quit
 		return
@@ -201,7 +200,7 @@ func desktop(a *App) {
 			continue
 		case <-exited:
 			a.Lock()
-			a.s.Warning = "Genvejen kunne ikke startes. Installér xbindkeys eller opret selv en genvej til " + exe + " --toggle."
+			a.s.Warning = "Shortcut unavailable. Install xbindkeys or assign a shortcut to " + exe + " --toggle."
 			a.Unlock()
 		}
 		cancel()

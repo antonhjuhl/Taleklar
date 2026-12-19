@@ -15,44 +15,44 @@ func sample(dir string) *App {
 }
 func TestVersions(t *testing.T) {
 	c := defaults()
-	c.Save = modes
+	c.Mode = "clean"
 	raw := "Øh, vi havde en god dag i går. Det var hyggeligt at være sammen. Send planen senest fredag kl. 10. Tak for i dag."
 	x := versions(raw, c)
 	if x["raw"] != raw || strings.HasPrefix(x["clean"], "Øh") || x["short"] != "Send planen senest fredag kl. 10." || len(x["compact"]) >= len(raw) {
 		t.Fatal(x)
 	}
-	c.Save = []string{"clean"}
+	c.Mode = "compact"
 	x = versions(raw, c)
-	if len(x) != 1 || x["raw"] != "" {
+	if len(x) != 4 || x["raw"] != raw {
 		t.Fatal(x)
 	}
 	if tidy("uhm, hello world") != "Hello world." {
-		t.Fatal("engelsk")
+		t.Fatal("English")
 	}
 	if tidy("vi må ikke sende det") != "Vi må ikke sende det." {
 		t.Fatal("negation")
 	}
 	if tidy("Jeg bor på en ø og er øm i ryggen.") != "Jeg bor på en ø og er øm i ryggen." {
-		t.Fatal("danske ord")
+		t.Fatal("Danish words")
 	}
 }
 func TestHistory(t *testing.T) {
 	a := sample(t.TempDir())
-	a.history = []Entry{{When: time.Now().UnixMilli(), ID: "ny"}, {When: 1, ID: "gammel"}}
+	a.history = []Entry{{When: time.Now().UnixMilli(), ID: "new"}, {When: 1, ID: "old"}}
 	if a.purge() != nil || len(a.history) != 1 {
 		t.Fatal(a.history)
 	}
 	c := defaults()
 	c.Days = 0
 	if a.configure(c) != nil || len(a.history) != 0 {
-		t.Fatal("ryddede ikke")
+		t.Fatal("failed to clear history")
 	}
 	if err := readJSON(a.path("historik.json"), &a.history); err != nil || len(a.history) > 0 {
 		t.Fatal(err)
 	}
 	c.Hotkey = "Ctrl+F;"
 	if c.validate() == nil {
-		t.Fatal("genvej burde afvises")
+		t.Fatal("invalid shortcut accepted")
 	}
 }
 func TestLocalOnly(t *testing.T) {
@@ -73,7 +73,7 @@ func TestLocalOnly(t *testing.T) {
 }
 func TestSignal(t *testing.T) {
 	if meter(make([]byte, 1600)) != 0 || meter([]byte{0, 32, 1, 16}) < 70 {
-		t.Fatal("uventet niveau")
+		t.Fatal("unexpected level")
 	}
 }
 func TestPlausible(t *testing.T) {
@@ -104,8 +104,10 @@ func TestOffline(t *testing.T) {
 	a.cancel = cancel
 	defer cancel()
 	a.workers.Add(1)
-	a.capture(ctx, defaults(), make(chan struct{}), false, false, "", func(_ string, _ <-chan struct{}, feed func([]byte)) error { feed(pcm); return nil })
-	if len(a.history) != 1 || len(a.history[0].Texts) != 3 {
+	cfg := defaults()
+	cfg.Language = "da"
+	a.capture(ctx, cfg, make(chan struct{}), false, false, "", func(_ string, _ <-chan struct{}, feed func([]byte)) error { feed(pcm); return nil })
+	if len(a.history) != 1 || len(a.history[0].Texts) != 4 {
 		t.Fatal("missing history", a.s.Message)
 	}
 	text := a.history[0].Texts["raw"]
@@ -125,7 +127,7 @@ func TestOffline(t *testing.T) {
 		t.Fatal("AI not ready")
 	}
 	for _, mode := range []string{"clean", "short", "compact"} {
-		v, e := a.rewrite(context.Background(), text, mode, defaults())
+		v, e := a.rewrite(context.Background(), text, mode, cfg)
 		t.Log(mode, v, e)
 		if e != nil {
 			t.Error(e)
@@ -133,5 +135,83 @@ func TestOffline(t *testing.T) {
 		if !strings.Contains(v, "fredag") || !strings.Contains(v, "10") {
 			t.Error("missing date or time")
 		}
+	}
+	if a.s.Ready["deep"] {
+		cfg.Summary = "deep"
+		source := "Hej, jeg vil lige prøve om det her virker. Vi skal gennemgå kalenderen, indbakken, bilagene, oversigten. Det er det vi skal have lavet."
+		out, err := a.rewrite(context.Background(), source, "short", cfg)
+		t.Log("4B summary", out, err)
+		if err != nil {
+			out = versions(source, cfg)["short"]
+		}
+		for _, w := range []string{"kalenderen", "indbakken", "bilagene", "oversigten"} {
+			if !strings.Contains(strings.ToLower(out), w) {
+				t.Error("missing item", w)
+			}
+		}
+	}
+}
+
+func TestListOverClosingPhrase(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"Hej, jeg vil lige prøve om det her virker. Lad mig lige liste nogle ting op. Kalenderen, indbakken, bilagene, oversigten. Det er det vi skal have lavet.", "Kalenderen, indbakken, bilagene, oversigten."},
+		{"Hi. Just checking if this works. First we need to list a few things. Billing, exports, analytics and reports. That's what we need to do.", "Billing, exports, analytics and reports."},
+	} {
+		got := extract(pair[0], true)
+		if got != pair[1] {
+			t.Errorf("list %q", got)
+		}
+		if plausible(pair[0], "That's it.", "short", "en") {
+			t.Error("empty closing accepted")
+		}
+	}
+}
+func TestOldVersions(t *testing.T) {
+	r := Entry{Texts: map[string]string{"raw": "Øh, vi bestiller kaffe, mælk, te og sukker. Det var det.", "clean": "Vi bestiller kaffe, mælk, te og sukker. Det var det.", "short": "Det var det."}}
+	completeEntry(&r)
+	completeEntry(&r)
+	if len(r.Texts) != 4 || len(r.Rebuilt) != 2 || !strings.Contains(r.Texts["short"], "sukker") || r.PreviousShort != "Det var det." {
+		t.Fatal(r)
+	}
+	for _, m := range modes {
+		c := defaults()
+		c.Mode = m
+		if len(versions("Test.", c)) != 4 {
+			t.Fatal(m)
+		}
+	}
+}
+func TestDecisionsAndDeadlines(t *testing.T) {
+	txt := "Hi. Please send the quote to Sam by Thursday. Do not share the contract. The budget is 900 euros. Thanks."
+	v := extract(txt, true)
+	for _, w := range []string{"Sam", "Thursday", "not", "900"} {
+		if !strings.Contains(v, w) {
+			t.Fatal(v)
+		}
+	}
+}
+
+func TestSummaryInput(t *testing.T) {
+	raw := "Just testing if this works. Pack keys, gloves, boots and hats. That's what we need to do."
+	if v := summaryInput(raw); v != "Pack keys, gloves, boots and hats." {
+		t.Fatal(v)
+	}
+	if plausible(raw, "Pack keys and gloves.", "short", "en") {
+		t.Fatal("missing items")
+	}
+	if plausible("Don't share the contract.", "Share the contract.", "short", "en") {
+		t.Fatal("reversed action")
+	}
+	if got := summaryInput("Check the mic before Friday. Thanks."); got != "Check the mic before Friday." {
+		t.Fatal(got)
+	}
+}
+
+func TestBareList(t *testing.T) {
+	if !bareList(summaryInput("Hi. Apples, pears, oranges, lemons. That is all.")) {
+		t.Error("could not recognize bare list")
+	}
+	if bareList("Send notes, budget, estimates.") || bareList("Sam will sign. Photos, charts, lists.") {
+		t.Error("dropped context")
 	}
 }

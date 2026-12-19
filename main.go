@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
@@ -26,45 +27,46 @@ import (
 //go:embed ui/* build/*-LICENSE.txt
 var assets embed.FS
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 var modes = []string{"raw", "clean", "compact", "short"}
 
 type Config struct {
 	Model, Language, Mic, Hotkey, Mode, Prompt string
-	Save                                       []string
+	Theme, Editing, Summary                    string
 	Days                                       int
 	Hold, AutoPaste, Autostart, AI             bool
 }
 
 func defaults() Config {
-	return Config{Model: "small", Language: "da", Mic: "default", Hotkey: "Ctrl+Alt+K", Mode: "clean", Save: []string{"raw", "clean", "short"}, Days: 30, AutoPaste: true}
+	return Config{Model: "small", Language: "auto", Mic: "default", Hotkey: "Ctrl+Alt+K", Mode: "clean", Theme: "system", Editing: "local", Summary: "local", Days: 30, AutoPaste: true}
 }
 func (c Config) validate() error {
 	if _, ok := speech[c.Model]; !ok || !slices.Contains([]string{"auto", "da", "en", "sv", "no", "de", "fr", "es"}, c.Language) || !slices.Contains(modes, c.Mode) || !slices.Contains([]int{0, 1, 7, 30, 90, -1}, c.Days) || len(c.Prompt) > 1200 || len(c.Mic) > 512 || !validKey.MatchString(c.Hotkey) {
-		return errors.New("Kontrollér indstillingerne og genvejen.")
+		return errors.New("Check the settings and shortcut.")
 	}
-	for _, m := range c.Save {
-		if !slices.Contains(modes, m) {
-			return errors.New("Ukendt tekstversion.")
+	if !slices.Contains([]string{"forest", "midnight", "lavender", "system"}, c.Theme) {
+		return errors.New("Choose a theme.")
+	}
+	for _, m := range []string{c.Editing, c.Summary} {
+		if !slices.Contains([]string{"local", "ai", "deep"}, m) {
+			return errors.New("Choose a supported writing model.")
 		}
-	}
-	if len(c.Save) > 4 {
-		return errors.New("Vælg højst fire versioner.")
-	}
-	if c.Days != 0 && !slices.Contains(c.Save, c.Mode) {
-		return errors.New("Den valgte tekstversion skal også gemmes.")
 	}
 	return nil
 }
 
 type Entry struct {
-	ID      string
-	When    int64
-	Seconds int
-	Mode    string
-	Texts   map[string]string
-	AI      bool
+	ID            string
+	When          int64
+	Seconds       int
+	Mode          string
+	Texts         map[string]string
+	AI            bool
+	Rebuilt       []string
+	PreviousShort string
+	Engines       map[string]string
+	Edition       int
 }
 type Device struct{ ID, Name string }
 type Status struct {
@@ -87,6 +89,7 @@ type App struct {
 	once            sync.Once
 	workers         sync.WaitGroup
 	closing         bool
+	window          *exec.Cmd
 }
 
 func id() string {
@@ -169,11 +172,14 @@ func (a *App) configure(c Config) error {
 		return e
 	}
 	if a.s.State != "idle" {
-		return errors.New("Afslut først den aktive optagelse eller behandling.")
+		return errors.New("Finish recording or processing before changing settings.")
 	}
-	if c.AI && !a.s.Ready["ai"] {
-		return errors.New("Hent først den lokale tekstmodel.")
+	for _, m := range []string{c.Editing, c.Summary} {
+		if m != "local" && !a.s.Ready[m] {
+			return errors.New("Download this model first.")
+		}
 	}
+	c.AI = false
 	old := a.s.Config
 	if c.Autostart != old.Autostart {
 		if e := autostart(c.Autostart); e != nil {
@@ -201,7 +207,43 @@ func (a *App) configure(c Config) error {
 	return a.purge()
 }
 func (a *App) shutdown() { a.once.Do(func() { close(a.quit) }) }
-func (a *App) launch()   { openURL("http://" + a.url + "/#" + a.token) }
+func (a *App) launch() {
+	a.Lock()
+	if a.closing {
+		a.Unlock()
+		return
+	}
+	if a.window != nil {
+		pid := a.window.Process.Pid
+		a.Unlock()
+		focusWindow(pid)
+		return
+	}
+	file, e := os.Executable()
+	if e != nil {
+		a.Unlock()
+		showError(e.Error())
+		return
+	}
+	cmd := exec.Command(file, "--window")
+	cmd.Dir = a.dir
+	cmd.Stdin = strings.NewReader("http://" + a.url + "/#" + a.token)
+	if e = cmd.Start(); e != nil {
+		a.Unlock()
+		showError(e.Error())
+		return
+	}
+	a.window = cmd
+	a.Unlock()
+	err := cmd.Wait()
+	a.Lock()
+	a.window = nil
+	closing := a.closing
+	a.Unlock()
+	if err != nil && !closing {
+		showError(windowHelp)
+	}
+}
 func (a *App) handler() http.Handler {
 	site, _ := fs.Sub(assets, "ui")
 	files := http.FileServer(http.FS(site))
@@ -211,12 +253,12 @@ func (a *App) handler() http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		if r.Host != a.url || (r.Header.Get("Origin") != "" && r.Header.Get("Origin") != "http://"+a.url) {
-			http.Error(w, "Afvist", 403)
+			http.Error(w, "Denied", 403)
 			return
 		}
-		if r.URL.Path == "/licenser" {
+		if r.URL.Path == "/licenses" {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			for _, name := range []string{"whisper", "model", "llama", "qwen", "go", "runtime"} {
+			for _, name := range []string{"whisper", "model", "llama", "qwen", "go", "runtime", "desktop"} {
 				b, _ := assets.ReadFile("build/" + name + "-LICENSE.txt")
 				fmt.Fprintf(w, "%s\n%s\n\n", name, b)
 			}
@@ -227,7 +269,7 @@ func (a *App) handler() http.Handler {
 			return
 		}
 		if r.Method != "POST" || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Taleklar")), []byte(a.token)) != 1 {
-			http.Error(w, "Afvist", 403)
+			http.Error(w, "Denied", 403)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -244,12 +286,14 @@ func (a *App) handler() http.Handler {
 			Config Config
 		}
 		if r.ContentLength != 0 && body.Decode(&in) != nil {
-			http.Error(w, "Ukendt format.", 400)
+			http.Error(w, "Invalid request.", 400)
 			return
 		}
 		a.Lock()
 		defer a.Unlock()
 		switch op {
+		case "open":
+			go a.launch()
 		case "status":
 			data = a.s
 		case "history":
@@ -296,9 +340,17 @@ func (a *App) handler() http.Handler {
 	})
 }
 
-type Instance struct{ URL, Token string }
+type Instance struct{ URL, Token, Version string }
 
 func run() error {
+	if len(os.Args) == 2 && os.Args[1] == "--window" {
+		b, err := io.ReadAll(io.LimitReader(os.Stdin, 160))
+		addr := string(b)
+		if err != nil || !localAddress.MatchString(addr) {
+			return errors.New("Start Taleklar without --window.")
+		}
+		return showWindow(addr)
+	}
 	dir := os.Getenv("TALEKLAR_HOME")
 	if dir == "" {
 		d, e := os.UserConfigDir()
@@ -321,16 +373,23 @@ func run() error {
 	if e != nil {
 		var x Instance
 		if readJSON(a.path("session.json"), &x) != nil || !strings.HasPrefix(x.URL, "127.0.0.1:") || len(x.Token) != 48 {
-			return errors.New("Taleklar kunne ikke låse datamappen.")
+			return errors.New("Could not lock the Taleklar data directory.")
+		}
+		if x.Version != version {
+			return errors.New("Another version is running. Quit it from the tray or power button, then reopen Taleklar.")
 		}
 		host, _, er := net.SplitHostPort(x.URL)
 		if er != nil || host != "127.0.0.1" {
-			return errors.New("Ugyldig lokal adresse.")
+			return errors.New("Invalid local address.")
 		}
 		a.url = x.URL
 		a.token = x.Token
-		if toggle {
-			req, _ := http.NewRequest("POST", "http://"+x.URL+"/api/toggle", nil)
+		if toggle || !bg {
+			op := "open"
+			if toggle {
+				op = "toggle"
+			}
+			req, _ := http.NewRequest("POST", "http://"+x.URL+"/api/"+op, nil)
 			req.Header.Set("X-Taleklar", x.Token)
 			c := http.Client{Timeout: time.Second * 3, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 			res, er := c.Do(req)
@@ -339,10 +398,9 @@ func run() error {
 			}
 			defer res.Body.Close()
 			if res.StatusCode != 200 {
-				a.launch()
+				info, _ := io.ReadAll(io.LimitReader(res.Body, 512))
+				notify(string(info))
 			}
-		} else if !bg {
-			a.launch()
 		}
 		return nil
 	}
@@ -374,15 +432,16 @@ func run() error {
 	}
 	a.checkModels()
 	debug.FreeOSMemory()
-	if !a.s.Ready["ai"] {
-		a.s.Config.AI = false
+	a.restoreSettings()
+	for i := range a.history {
+		completeEntry(&a.history[i])
 	}
 	ln, e := net.Listen("tcp4", "127.0.0.1:0")
 	if e != nil {
 		return e
 	}
 	a.url = ln.Addr().String()
-	if e = writeJSON(a.path("session.json"), Instance{a.url, a.token}); e != nil {
+	if e = writeJSON(a.path("session.json"), Instance{a.url, a.token, version}); e != nil {
 		return e
 	}
 	defer os.Remove(a.path("session.json"))
@@ -398,7 +457,7 @@ func run() error {
 			case <-t.C:
 				a.Lock()
 				if a.purge() != nil {
-					a.s.Message = "Historikken kunne ikke ryddes."
+					a.s.Message = "History could not be cleared."
 				}
 				a.Unlock()
 			}
@@ -417,6 +476,9 @@ func run() error {
 	desktop(a)
 	a.Lock()
 	a.closing = true
+	if a.window != nil {
+		a.window.Process.Kill()
+	}
 	if a.cancel != nil {
 		a.cancel()
 	}

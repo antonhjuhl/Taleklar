@@ -2,7 +2,8 @@
 /taleklar
 /Taleklar.exe
 *.res
-*.deb
+*.pkg.tar.zst
+WindowData/
 *.zip
 *.tar.gz
 *.wav
@@ -18,4 +19,3 @@ historik.json
 .tmp-*
 tekst-*.txt
 llama-b*/
-

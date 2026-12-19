@@ -1,78 +1,63 @@
-# Taleklar 0.1.0
+# Taleklar
 
-Taleklar skriver dansk tale ind i tekstfelter. Du vælger, hvilken version der skal indsættes, og hvilke andre versioner du vil gemme. Optagelse, talegenkendelse og tekstbehandling foregår på computeren. Første gang henter du en talemodel via internettet.
+Dictate into a text field and choose how much to keep. Taleklar runs in its own desktop window on **Windows x64** and **CachyOS Linux x64**. Speech recognition, editing and summaries run on your computer. Once you have downloaded your chosen models, you can work offline.
 
-## Hent Taleklar
+## Download 0.2.0
 
-| Platform | Download |
-| --- | --- |
-| Windows 10 og 11 | [Taleklar.exe](https://github.com/antonhjuhl/Taleklar/releases/latest/download/Taleklar.exe) |
-| Debian og Ubuntu | [Installationspakke (.deb)](https://github.com/antonhjuhl/Taleklar/releases/latest/download/taleklar_0.1.0_amd64.deb) |
-| Andre Linux-distributioner | [Portabel udgave (.tar.gz)](https://github.com/antonhjuhl/Taleklar/releases/latest/download/Taleklar-linux-x64.tar.gz) |
-
-Alle udgaver kræver en 64-bit x86-64-v3-processor. Find kildekode, kontrolsummer og versionsnoter under [seneste udgivelse](https://github.com/antonhjuhl/Taleklar/releases/latest). Du kan hente filerne uden en GitHub-konto.
-
-## Kom i gang på Windows
-
-1. Gem **Taleklar.exe** i en fast mappe, og åbn filen. Du behøver hverken administratoradgang eller en separat installation. Det er en usigneret prøveversion til 64-bit Windows. Windows kan derfor vise en advarsel om en ukendt udgiver.
-2. Klik på **Hent Small · 190 MB** i browserfanen. Du kan vælge den mindre Base-model under Indstillinger, hvis du vil spare plads.
-3. Vælg **Indstillinger → Mikrofon → Test mikrofon**. Tale skal give udslag på måleren. Hvis du ikke får lyd, så kontrollér Windows' mikrofonadgang for skrivebordsapps. Taleklar bruger den valgte systemmikrofon direkte.
-4. Åbn f.eks. Notesblok og sæt markøren i et tekstfelt. Tryk **Ctrl+Alt+K**, tal og tryk igen. Brug genvejen vist i Taleklar, hvis Windows allerede bruger standardgenvejen. Den lille indikator viser optagelse og behandling.
-5. Se den indsatte tekst. Åbn **Historik** for at finde andre versioner og kopiere dem. Du kan også klikke **Start diktering** i fanen. Så vises teksten i Taleklar, hvor du selv kan kopiere den.
-
-Du kan lukke fanen. Programmet bliver ved med at køre i baggrunden. Klik på det grønne ikon i meddelelsesområdet, eller åbn programfilen igen for at se fanen. Højreklik på ikonet, eller brug tænd/sluk-knappen i fanen for at afslutte. Aktivér eventuelt start ved login under Indstillinger. Kun på Windows kan du vælge at holde genvejen nede.
-
-**Vær opmærksom på udklipsholderen.** Ved diktering med genvej overskriver Taleklar den med dit resultat og forsøger som standard Ctrl+V i det oprindelige vindue. Bliv i samme felt, indtil teksten er indsat. Appen kan opdage et vinduesskift, men ikke et nyt felt i samme vindue. I visse apps, terminaler eller vinduer med administratorrettigheder skal du selv indsætte teksten. Systemets udklipsholderhistorik og eventuelle synkronisering gælder stadig.
-
-## Linux
-
-Programmet er bygget til x86-64-v3 på Linux. Den færdige Linux-udgave er krydskompileret og har ikke været kørt på en Linux-maskine i denne testrunde. Begge platforme kræver en moderne 64-bit Intel- eller AMD-processor med bl.a. AVX2, FMA og F16C. ARM er ikke understøttet.
-
-**Debian eller Ubuntu**. Brug softwarecentret til at åbne .deb-filen, eller kør disse kommandoer i mappen med filen.
-
-```sh
-sudo apt install ./taleklar_0.1.0_amd64.deb
-taleklar
-```
-
-**Andre distributioner**. Pak arkivet ud og kør programmet fra en mappe med skriverettigheder til din brugers indstillinger. Systemet skal have `parec` og `pactl` fra PulseAudio-værktøjerne, en PulseAudio-server eller PipeWire med Pulse-understøttelse, `xdg-open` og gerne `notify-send`.
-
-```sh
-tar -xzf Taleklar-linux-x64.tar.gz
-./taleklar/taleklar
-```
-
-- **X11** bruger `xbindkeys`, `xdotool` og `xclip`. Tryk Ctrl+Alt+K for at starte og igen for at stoppe. Vælg en anden genvej, hvis den er optaget. Placér den portable fil i en sti uden mellemrum eller specialtegn.
-- **Wayland** bruger `wl-copy` fra wl-clipboard. Opret én brugerdefineret tastaturgenvej i skrivebordets indstillinger til `/usr/bin/taleklar --toggle` eller tilsvarende absolut sti til den portable fil. Tryk én gang for at starte, igen for at stoppe, og indsæt med Ctrl+V. Der er ingen automatisk indsættelse i denne tilstand.
-- På Linux kan du genåbne appen fra programmenuen eller starte den samme fil igen. Brug tænd/sluk-knappen i fanen for at afslutte. Optagelsesstatus vises via skrivebordets notifikationer og fanen.
-
-## Tekstversioner
-
-På forsiden vælger du det, som genvejen indsætter. Under **Indstillinger → Historik og privatliv** vælger du yderligere versioner. Den valgte tekst følger altid med. Standardindstillingen er Renskrevet med Ordret og Resumé som alternativer.
-
-| Version | Enkel behandling | Med valgfri AI |
+| Platform | Download | How to start |
 | --- | --- | --- |
-| Ordret | Talemotorens egen udskrift. Whisper kan selv udelade fyldord og normalisere tal. | Uændret udskrift. |
-| Renskrevet | Fjerner almindelige fyldlyde og justerer mellemrum, stort begyndelsesbogstav og sluttegn. | Forsøger også at rette grammatik og gentagelser. |
-| Kompakt | Vælger cirka to tredjedele af sætningerne. | Omskriver beskeden til en kortere tekst. |
-| Resumé | Vælger de højest prioriterede sætninger ud fra bl.a. aftaler, frister og tal. | Formulerer en kort opsummering. |
+| Windows 10 or 11 | [Taleklar.exe](https://github.com/antonhjuhl/Taleklar/releases/download/v0.2.0/Taleklar.exe) | Save the file in a permanent folder and open it. No administrator access needed. |
+| CachyOS | [taleklar-0.2.0-1-x86_64.pkg.tar.zst](https://github.com/antonhjuhl/Taleklar/releases/download/v0.2.0/taleklar-0.2.0-1-x86_64.pkg.tar.zst) | Run the command below in the download folder, then open Taleklar from the applications menu. |
 
-Ved korte indtalinger kan versioner være ens. Kontrollér navne, tal, negationer og aftaler i vigtige tekster. Hvis den valgfrie model giver et ugyldigt resultat, falder den pågældende version tilbage til enkel behandling. Kontrollen fanger ikke alle fejl. Allerede slettede eller fravalgte versioner kan ikke genskabes fra lyd.
+```sh
+sudo pacman -U ./taleklar-0.2.0-1-x86_64.pkg.tar.zst
+```
 
-## Størrelse, ydeevne og data
+[Release notes and checksums](https://github.com/antonhjuhl/Taleklar/releases/tag/v0.2.0) are public. No GitHub login is needed. The files are unsigned. Windows may show an unknown publisher warning. Taleklar uses the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) on Windows and GTK 3 with WebKitGTK 4.1 on CachyOS. The speech engine requires a modern x86-64-v3 CPU with AVX2, FMA and F16C.
 
-- **Small** fylder 190 MB. **Base** fylder 60 MB og **Turbo** 574 MB. Du behøver kun én. Du kan fjerne en model igen i Indstillinger. Størrelserne angiver diskplads i decimale MB.
-- **Lokal AI** er slået fra som standard. Hent Qwen 3 og llama.cpp i Indstillinger, slå tilvalget til, og tilføj eventuelt din egen instruktion. Hentningen er cirka 1,14 GB. En større indtaling eller flere versioner tager længere tid. Ved meget lange tekster bruger appen den enkle behandling.
-- En indtaling stopper efter højst 10 minutter. Mikrofontest stopper efter 12 sekunder. Appen holder lyd i hukommelsen og sender den til en kortlivet separat proces gennem et rør. Den skriver ingen optagelsesfil. Når de lokale motorer er færdige, lukker de.
-- Din historik indeholder tekst i **ukrypteret JSON** og gemmes som standard i 30 dage. Udløb kontrolleres ved start og hvert kvarter under drift. Du kan vælge *Kun seneste i hukommelsen*, slette enkelte indtalinger eller rydde historikken. Ved AI-behandling bruges en midlertidig tekstfil, der fjernes efter brug. En afbrudt proces kan efterlade filen indtil næste start.
-- Windows gemmer data i `%LOCALAPPDATA%\Taleklar`. Linux bruger `$XDG_CONFIG_HOME/Taleklar` eller `~/.config/Taleklar`. Her ligger også modeller, indstillinger og en midlertidig lokal sessionsnøgle. Del ikke denne mappe. Appens brugerflade kører kun på 127.0.0.1. Programmet har ingen konto, telemetri eller ekstern dikteringstjeneste.
-- Til modelhentning kontakter appen [Whisper-modellerne](https://huggingface.co/ggerganov/whisper.cpp) og, ved tilvalg, [Qwen3-1.7B-GGUF](https://huggingface.co/unsloth/Qwen3-1.7B-GGUF) og [llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b13518). Filer kontrolleres med SHA-256 ved download. Licenstekster findes i appens sidefod.
+**Upgrading from 0.1.0?** Quit the old app using its power button or Windows tray menu first. Closing the old tab leaves it running. On Windows, replace the old executable in its existing folder. On CachyOS, install the package and update any shortcut that points to the old executable. Your settings, models and saved text stay in the same data folder. If you have enabled autostart and moved the app, switch autostart off and on again.
 
-## Fjern eller opdatér
+## Make your first dictation
 
-Slå først start ved login fra. Afslut Taleklar. Udskift den portable fil eller installér en nyere .deb for at opdatere. Programmet søger ikke efter opdateringer. For at afinstallere fjernes programfilen eller Debian-pakken med `sudo apt remove taleklar`. Datamappen bevares, indtil du selv fjerner den. Gem først de tekster, du vil beholde.
+1. Open Taleklar. Download **Whisper Small** for a good starting point (190 MB).
+2. In **Settings → Audio and language**, pick your microphone and click **Test microphone**. Choose **Danish** if you mainly speak Danish. Auto-detect works best with longer speech. The interface stays in English.
+3. Choose a format on the Dictate screen. Place your cursor in another app and press **Ctrl+Alt+K**. Speak, then press the shortcut again. On Windows the displayed shortcut may change if another app already uses it. You can also enable hold-to-talk.
+4. Use **Latest dictation** or **History** to compare and copy any version. The in-app recording button leaves the text in Taleklar so you can choose before copying.
 
-## Om denne prøveversion
+**CachyOS with Wayland** — Assign a custom shortcut in your desktop settings to `/usr/bin/taleklar --toggle`. Press it once to start and again to stop. Use **Ctrl+V** to paste. On X11 the app uses xbindkeys and can paste automatically. Recording requires PulseAudio or the PipeWire Pulse service.
 
-Windows-udgaven er afprøvet med modelhentning, mikrofonliste, syntetisk dansk tale indlæst direkte i behandlingen, tekstversioner og historik. Fysisk mikrofonoptagelse og indsættelse i andre programmer er endnu ikke kontrolleret. Ingen udgivelse på GitHub sker automatisk.
+The global shortcut replaces your clipboard. Auto-paste tries to insert into the original window if it still has focus. Check the target field before dictating. If the text does not appear, use Ctrl+V or copy it from Taleklar. Each recording can last up to ten minutes.
 
+Closing the window keeps the shortcut available and releases the window process. Run Taleklar again to reopen it. The power button quits the app. **Settings → Appearance** offers System, Forest, Midnight and Lavender.
+
+## Four versions every time
+
+| Version | What you get |
+| --- | --- |
+| Original | The speech model's transcript, including any recognition errors. |
+| Clean | Fewer filler sounds and more consistent punctuation. |
+| Compact | A shorter message with the main details. |
+| Summary | The key tasks, lists, decisions and deadlines. |
+
+Your selection controls what gets inserted. All four versions remain available together, even when some versions have identical wording. Older entries with missing versions are rebuilt from the best surviving text and marked. A missing original cannot be recovered exactly. If Taleklar replaces an empty closing remark with a fuller summary, you can expand **View earlier summary** to see the old one.
+
+## Pick the right models
+
+| Task | Lightweight option | More demanding option |
+| --- | --- | --- |
+| Speech recognition | Whisper Base (60 MB) or Small (190 MB) | Whisper Turbo (574 MB) |
+| Clean and Compact | Local rules or Qwen 3 1.7B (1.11 GB) | Qwen 3 4B Instruct (2.50 GB) |
+| Summary | Local rules | Qwen 3 4B Instruct or the smaller 1.7B model |
+
+For richer summaries at a lower cost, leave **Clean and Compact** on **Local rules**, download **Qwen 3 · 4B Instruct** in **Settings → Writing and summaries**, then select it under **Summary**. Downloads are optional. Both writing models share a small CPU runtime downloaded once. Using a writing model adds processing time. Each model process exits when its task is done. You can also add writing instructions, such as “Keep every task, owner and due date.”
+
+The default rules select sentences from the transcript and favor concrete information over microphone checks, greetings and vague endings. They work best in English and Danish. For a simple list, Taleklar keeps the items directly without asking a model to expand them. A model can rephrase more complex text. If a model fails, input is too long or checks catch issues such as missing list items or changed numbers, Taleklar uses local rules for that version. Always check important details against Original. Recognition errors and omissions are possible.
+
+## Privacy and storage
+
+- Audio is processed in memory. Taleklar does not save audio files or send recordings to a server. Optional model and runtime downloads contact Hugging Face and GitHub. Selected downloads are checked against SHA-256 values.
+- History is local, unencrypted text. The default is 30 days. Choose **This session only** to keep just the latest result in memory and clear saved history. Writing models use a temporary prompt file that is removed after processing. Your operating system's clipboard history or sync settings may retain copied text.
+- The window communicates with the app through a session-protected loopback address on this computer. No account is needed. The system web component may maintain local cache files.
+- Data is stored under `%LOCALAPPDATA%\Taleklar` on Windows and `$XDG_CONFIG_HOME/Taleklar` or `~/.config/Taleklar` on CachyOS. Keep this folder private. Remove unneeded models in Settings.
+
+See [BUILD.md](BUILD.md) for source builds and tests. Third-party notices are available under **Licenses** in the app and in [build](build/).
