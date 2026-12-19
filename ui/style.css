@@ -159,3 +159,12 @@ html::-webkit-scrollbar,textarea::-webkit-scrollbar,pre::-webkit-scrollbar{width
 .bubble button.active{background:var(--green);color:var(--surface);opacity:1}
 
 .manualShortcut summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--green);margin:14px 0 8px}
+
+#choice{margin-top:12px;padding:14px 16px;border:1px solid var(--line);border-radius:13px;background:var(--tint)}
+#choice strong{display:block;color:var(--green);font-size:17px;overflow-wrap:anywhere}
+#choice small{margin:4px 0 12px}
+#choice .plain{background:var(--green);color:var(--surface);border-color:transparent}
+#choice .plain:hover{opacity:.9}
+#cancelKey{padding:9px}
+#diskUsage{display:block;font-size:19px;color:var(--green);margin-top:15px;font-variant-numeric:tabular-nums}
+.manualShortcut input{flex:1}

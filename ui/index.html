@@ -58,7 +58,15 @@
 <h2><i data-i="keyboard"></i> Shortcut and paste</h2>
 <div id="keys"><label for="captureKey">Global shortcut</label>
 <div class="line"><button class="plain" id="captureKey"><i data-i="keyboard"></i><span id="combination">Record shortcut</span></button><button class="link" id="resetKey">Reset</button></div>
-<small id="keyHelp">Click and press your shortcut. Use modifiers with a key, or a function key by itself. Esc cancels.</small><details class="manualShortcut"><summary>Type a shortcut instead</summary><div class="line"><input id="manual" maxlength="60" aria-label="Custom shortcut" placeholder="Ctrl+Shift+9"><button class="plain" id="saveKey">Apply</button></div><small>Use Ctrl, Alt, Shift or Win with a letter, digit, arrow, Space or another named key. F1–F24 can be used alone. Some combinations are reserved by your system.</small></details></div>
+<small id="keyHelp">Click the shortcut, then press one key, a shortcut or a side mouse button. F8 is a good starting point.</small>
+<div id="choice" hidden aria-live="polite">
+<strong id="newKey"></strong>
+<small id="keyImpact"></small>
+<div class="line"><button class="plain" id="confirmKey">Use shortcut</button><button class="link" id="cancelKey">Cancel</button></div>
+</div>
+<details class="manualShortcut"><summary>Type a shortcut instead</summary>
+<div class="line"><input id="manual" maxlength="60" aria-label="Custom shortcut" placeholder="F8, RightCtrl or Ctrl+Shift+9" autocomplete="off" spellcheck="false"><button class="plain" id="saveKey">Review</button></div>
+<small>Try A, Space, Escape, RightCtrl, Mouse4, Mouse5, MiddleMouse or Ctrl+Shift+9. Some keys are reserved by your system.</small></details></div>
 <label class="toggle" id="holdRow"><input type="checkbox" id="hold">Hold the shortcut to talk</label>
 <label class="toggle" id="pasteRow"><input type="checkbox" id="paste">Paste automatically with Ctrl+V</label>
 <small>Using the shortcut replaces your clipboard. If the text does not appear, press Ctrl+V.</small>
@@ -69,7 +77,12 @@
 <label for="days">Keep dictations for</label><select id="days"><option value="0">This session only (latest recording)</option><option value="1">1 day</option><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option><option value="-1">Until I delete them</option></select>
 <small>All four versions are kept together. History is stored locally as unencrypted text. Your audio stays in memory during processing.</small>
 </article>
-<article class="card"><h2><i data-i="chip"></i> Hardware acceleration</h2><p id="gpuHelp"></p><div id="engines"></div></article>
+<article class="card"><h2><i data-i="chip"></i> Hardware acceleration</h2><p id="gpuHelp"></p><div id="engines"></div>
+<details class="manualShortcut"><summary>Dictating while gaming</summary>
+<p>Choose a key the game does not use. Turn off automatic paste to keep the result on your clipboard. If a game hides the recording bar, try borderless windowed mode.</p>
+<p>For less GPU use, try Whisper Small with Local rules, then edit saved text later. Long recordings start processing as you speak. Text is ready after you stop.</p></details>
+</article>
+<article class="card"><h2>Model storage</h2><strong id="diskUsage"></strong><small id="diskBreakdown"></small></article>
 <article class="card notes"><h2>Using Taleklar</h2><p id="use"></p><p>Close this window to keep the shortcut active in the background. Launch Taleklar again to reopen it. The power button quits the app.</p></article>
 </div>
 <div class="stack">

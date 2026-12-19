@@ -58,6 +58,7 @@ function button(cls,text,on,icon){
  return b
 }
 function showPage(name){
+ if(name!==page)cancelChoice()
  page=name
  for(const n of ['home','settings','history'])$(n).hidden=n!==name
  document.querySelectorAll('nav button').forEach(n=>n.classList.toggle('selected',n.dataset.page===name))
@@ -66,43 +67,113 @@ function showPage(name){
 }
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>showPage(b.dataset.page))
 function addOption(id,val,name){$(id).append(new Option(name||val,val))}
-function manualShortcut(){
- const map={control:'Ctrl',ctrl:'Ctrl',alt:'Alt',shift:'Shift',win:'Win',super:'Win',meta:'Win',space:'Space',return:'Enter',esc:'Escape',del:'Delete',up:'ArrowUp',left:'ArrowLeft',right:'ArrowRight',down:'ArrowDown',pageup:'PageUp',pagedown:'PageDown',scrolllock:'ScrollLock',capslock:'CapsLock'}
- let input=$('manual').value.trim().split(/\s*\+\s*/).map(s=>s.toLowerCase())
- let combo=input.map(k=>map[k]||(k.startsWith('numpad')?'Numpad'+k.slice(6):k.slice(0,1).toUpperCase()+k.slice(1))).join('+')
- if(combo)update({Hotkey:combo})
+// Shortcut capture is local to this settings panel. A change is only
+// committed when the user explicitly confirms the displayed choice.
+const keyNames='Ctrl Shift Alt Win LeftCtrl RightCtrl LeftShift RightShift LeftAlt RightAlt LeftWin RightWin Space Enter Tab Escape Backspace Delete Insert Home End PageUp PageDown ArrowLeft ArrowRight ArrowUp ArrowDown Pause CapsLock ScrollLock NumLock ContextMenu PrintScreen Comma Period Minus Equal Slash Backslash Semicolon Quote BracketLeft BracketRight Backquote IntlBackslash NumpadAdd NumpadSubtract NumpadMultiply NumpadDivide NumpadDecimal MiddleMouse Mouse4 Mouse5 AudioVolumeMute AudioVolumeDown AudioVolumeUp MediaTrackNext MediaTrackPrevious MediaStop MediaPlayPause'.split(' ')
+const keyMap=new Map(keyNames.map(k=>[k.toLowerCase(),k]))
+for(const [a,b] of Object.entries({control:'Ctrl',super:'Win',meta:'Win',return:'Enter',esc:'Escape',del:'Delete',up:'ArrowUp',left:'ArrowLeft',right:'ArrowRight',down:'ArrowDown',ctrlleft:'LeftCtrl',ctrlright:'RightCtrl',controlleft:'LeftCtrl',controlright:'RightCtrl',shiftleft:'LeftShift',shiftright:'RightShift',altleft:'LeftAlt',altright:'RightAlt',altgr:'RightAlt',mouse3:'MiddleMouse',mouseback:'Mouse4',mouseforward:'Mouse5'}))keyMap.set(a,b)
+function shortcutName(input){
+ return input.trim().split('+').map(raw=>{
+  const k=raw.toLowerCase().replace(/\s/g,'')
+  if(keyMap.has(k))return keyMap.get(k)
+  if(/^numpad\d$/.test(k))return 'Numpad'+k.slice(-1)
+  if(/^([a-zæøå0-9]|f\d{1,2})$/.test(k))return k.toUpperCase()
+  return raw.trim()
+ }).join('+')
 }
-$('saveKey').onclick=manualShortcut
-$('manual').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();manualShortcut()}}
-let keyCapture=false
+function sideKey(e){
+ const name=({Control:'Ctrl',Alt:'Alt',AltGraph:'Alt',Meta:'Win',Shift:'Shift'})[e.key]||({16:'Shift',17:'Ctrl',18:'Alt',91:'Win',92:'Win',225:'Alt'})[e.keyCode]
+ if(!name)return ''
+ if(e.location===2||e.code?.endsWith('Right')||e.key==='AltGraph')return 'Right'+name
+ if(e.location===1||e.code?.endsWith('Left'))return 'Left'+name
+ return name
+}
+const comboFor=(e,key)=>[e.ctrlKey?'Ctrl':'',e.altKey?'Alt':'',e.shiftKey?'Shift':'',e.metaKey?'Win':'',key].filter(Boolean).join('+')
+function shortcutFromEvent(e){
+ if(/^[æøå]$/i.test(e.key))return e.key.toUpperCase()
+ if(/^Numpad/.test(e.code||''))return e.code==='NumpadEnter'?'Enter':e.code
+ if(/^[a-z]$/i.test(e.key))return e.key.toUpperCase()
+ const legacy=(e.keyCode>=48&&e.keyCode<=57)||(e.keyCode>=65&&e.keyCode<=90)?String.fromCharCode(e.keyCode):''
+ const physical=(e.code&&e.code!=='Unidentified'?e.code:'')||legacy||({32:'Space',9:'Tab',13:'Enter',45:'Insert',46:'Delete',8:'Backspace'})[e.keyCode]||(e.keyCode>=112&&e.keyCode<=135?'F'+(e.keyCode-111):'')||(e.key===' '?'Space':e.key)
+ return (physical||'').replace(/^Key([A-Z])$/,'$1').replace(/^Digit([0-9])$/,'$1')
+}
+let keyCapture=false,solo='',pendingKey='',captureTimeout,paused=false
 const keyIntro=$('keyHelp').textContent
-function endKeyCapture(){
- keyCapture=false;$('captureKey').classList.remove('recording')
- $('combination').textContent=c?.Hotkey||'Record shortcut'
- $('keyHelp').classList.remove('error');$('keyHelp').textContent=keyIntro
+let bindingQueue=Promise.resolve()
+function pauseShortcut(value){
+ if(paused===value)return
+ paused=value
+ clearTimeout(captureTimeout)
+ if(value)captureTimeout=setTimeout(()=>{endKeyCapture();$('manual').blur()},55000)
+ bindingQueue=bindingQueue.then(()=>api('keyCapture',{Key:value?'start':'end'})).catch(e=>{if(value){endKeyCapture();$('manual').blur();toast(e.message)}})
 }
+function endKeyCapture(){
+ keyCapture=false;solo='';pauseShortcut(false)
+ $('captureKey').classList.remove('recording')
+ $('combination').textContent=c?.Hotkey||'Record shortcut'
+ $('keyHelp').textContent=keyIntro
+}
+function cancelChoice(){
+ pendingKey='';$('choice').hidden=true
+ $('manual').value=c?.Hotkey||''
+ endKeyCapture()
+}
+function chooseKey(combo){
+ endKeyCapture()
+ if(!combo||combo===c.Hotkey){cancelChoice();return}
+ pendingKey=combo
+ $('choice').hidden=false
+ $('newKey').textContent=combo
+ const mouse=/Mouse/.test(combo)
+ const mod=/^(Left|Right)?(Shift|Ctrl|Alt|Win)$/.test(combo)
+ $('keyImpact').textContent=mouse?'This also triggers the mouse action in other apps.':mod?'This key can also trigger dictation while you use other shortcuts. A spare key avoids that.':combo.includes('+')?'This combination will start dictation in any app.':'This is a global shortcut. Other apps may stop receiving this key, including while typing or playing a game.'
+}
+$('confirmKey').onclick=async()=>{
+ if(!pendingKey)return
+ const key=pendingKey
+ await bindingQueue
+ await update({Hotkey:key})
+ if(c.Hotkey===key)cancelChoice()
+}
+$('cancelKey').onclick=cancelChoice
+$('manual').onfocus=()=>pauseShortcut(true)
+$('manual').onblur=()=>pauseShortcut(false)
+$('saveKey').onclick=()=>chooseKey(shortcutName($('manual').value))
+$('manual').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('manual').blur();$('saveKey').click()}}
 $('captureKey').onclick=()=>{
  if(keyCapture){endKeyCapture();return}
- keyCapture=true;$('combination').textContent='Press your shortcut…'
+ cancelChoice();pauseShortcut(true);keyCapture=true
+ $('captureKey').focus()
+ $('combination').textContent='Press a key…'
  $('captureKey').classList.add('recording')
- $('keyHelp').textContent='Hold modifiers, then press a key. Press Esc to cancel.'
+ $('keyHelp').textContent='Press a single key or a combination. Release a modifier to use it alone. Esc cancels.'
 }
-$('captureKey').onblur=endKeyCapture
-$('resetKey').onclick=()=>update({Hotkey:'Ctrl+Alt+K'})
+$('captureKey').onblur=()=>{if(keyCapture)endKeyCapture()}
+window.addEventListener('blur',()=>{if(paused)endKeyCapture()})
+$('resetKey').onclick=()=>{cancelChoice();update({Hotkey:'Ctrl+Alt+K'})}
 window.addEventListener('keydown',e=>{
  if(!keyCapture)return
  e.preventDefault();e.stopPropagation()
  if(e.repeat)return
  if(e.key==='Escape'){endKeyCapture();return}
- if(['Alt','Shift','Meta','Control','AltGraph'].includes(e.key)||[16,17,18,91,92,225].includes(e.keyCode))return
- const mods=[e.ctrlKey?'Ctrl':'',e.altKey?'Alt':'',e.shiftKey?'Shift':'',e.metaKey?'Win':''].filter(Boolean)
- const legacy=(e.keyCode>=48&&e.keyCode<=57)||(e.keyCode>=65&&e.keyCode<=90)?String.fromCharCode(e.keyCode):''
- let physical=(e.code&&e.code!=='Unidentified'?e.code:'')||legacy||({32:'Space',9:'Tab',13:'Enter',45:'Insert',46:'Delete',8:'Backspace'})[e.keyCode]||(e.keyCode>=112&&e.keyCode<=135?'F'+(e.keyCode-111):'')||(/^[a-z0-9]$/i.test(e.key)?e.key.toUpperCase():e.key)
- let key=physical.replace(/^Key([A-Z])$/,'$1').replace(/^Digit([0-9])$/,'$1')
- if((!mods.length&&!/^(F([1-9]|1\d|2[0-4])|CapsLock|Pause|ScrollLock)$/.test(key))||!key){
- $('keyHelp').textContent='Use a modifier such as Ctrl with this key, or press a function key.';$('keyHelp').classList.add('error');return}
- const combo=mods.concat(key).join('+')
- endKeyCapture();update({Hotkey:combo})
+ const mod=sideKey(e)
+ if(mod){solo=solo?'multiple':mod;$('combination').textContent=comboFor(e,'')||mod;return}
+ const k=shortcutFromEvent(e)
+ if(k&&k!=='Unidentified')chooseKey(comboFor(e,k))
+},true)
+window.addEventListener('keyup',e=>{
+ if(!keyCapture)return
+ e.preventDefault();e.stopPropagation()
+ if(!sideKey(e))return
+ if(solo&&solo!=='multiple'){chooseKey(solo);return}
+ if(!(e.ctrlKey||e.altKey||e.shiftKey||e.metaKey)){solo='';$('combination').textContent='Press a key…'}
+},true)
+window.addEventListener('mousedown',e=>{
+ if(!keyCapture)return
+ const name=({1:'MiddleMouse',3:'Mouse4',4:'Mouse5'})[e.button]
+ if(!name)return
+ e.preventDefault();e.stopPropagation()
+ chooseKey(comboFor(e,name))
 },true)
 for(const [k,[name,desc]] of Object.entries(modes)){
  const b=button('mode','',()=>s.State==='recording'?act('mode',k):update({Mode:k}))
@@ -169,10 +240,19 @@ $('cancel').onclick=()=>act('cancel')
 $('rec').onclick=()=>s.State!=='idle'?act('record'):s.Ready[c.Model]?act('record'):s.Download?act('cancelGet'):act('get',c.Model)
 $('exit').onclick=()=>{if(confirm('Quit Taleklar and disable the shortcut? Close the window instead to keep dictating.'))act('exit')}
 $('clear').onclick=()=>{if(confirm('Delete all dictations on this computer?'))act('delete','all')}
+const diskSize=b=>b>=1e9?(b/1e9).toFixed(2)+' GB':(b/1e6).toFixed(b<1e6?2:0)+' MB'
 function modelList(){
- const sig=JSON.stringify([s.Ready,s.Download,s.Progress,c.Model,c.Editing,c.Summary])
+ const sig=JSON.stringify([s.Ready,s.Storage,s.Download,s.Progress,c.Model,c.Editing,c.Summary])
  if(lastModelView===sig)return
  lastModelView=sig
+ const bytes=s.Storage||{}
+ let weights=0,runtime=0
+ for(const [name,n] of Object.entries(bytes)){
+  if(engines.includes(name)||name==='runtime')runtime+=n
+  else weights+=n
+ }
+ $('diskUsage').textContent=diskSize(weights+runtime)+' on disk'
+ $('diskBreakdown').textContent=diskSize(weights)+' in models · '+diskSize(runtime)+' in shared engines. Models used for several formats only take up space once.'
  $('engines').replaceChildren();$('models').replaceChildren();$('aiModel').replaceChildren()
  for(const [id,val] of [['editing',c.Editing],['summary',c.Summary]]){
   const box=$(id);box.replaceChildren(new Option('Local rules · instant','local'))
@@ -185,7 +265,7 @@ function modelList(){
  for(const [k,[title,size,desc]] of Object.entries(models)){
   if(engines.includes(k)&&!(k in s.Ready))continue
   const box=node('div','model'),line=node('div','between'),left=node('div'),tools=node('div','line')
-  left.append(node('strong','',title),node('small','',size+' · '+(s.Ready[k]?'Installed':'Available')))
+  left.append(node('strong','',title),node('small','',s.Ready[k]?diskSize(bytes[k]||0)+' on disk · Installed':size+' · Available'))
   if(c.Model===k)tools.append(node('span','active','Selected'))
   if(s.Ready[k]){
    if(k!==c.Model&&!writers.includes(k)&&!engines.includes(k))tools.append(button('plain','Use',()=>update({Model:k})))
@@ -202,6 +282,7 @@ function modelList(){
  }
 }
 function draw(){
+ for(const id of ['captureKey','manual','confirmKey','resetKey','saveKey'])$(id).disabled=s.State!=='idle'||saving
  const ready=s.Ready[c.Model],busy=s.State==='working',recording=s.State==='recording',testing=s.State==='test',loading=!ready&&!!s.Download
  const time=new Date(Math.max(0,Date.now()-s.Since)).toISOString().slice(14,19)
  $('warn').textContent=s.Warning;$('warn').hidden=!s.Warning
