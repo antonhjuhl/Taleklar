@@ -27,7 +27,7 @@ import (
 //go:embed ui/* build/*-LICENSE.txt
 var assets embed.FS
 
-const version = "0.3.0"
+const version = "0.3.1"
 
 var modes = []string{"raw", "clean", "compact", "short"}
 
@@ -42,7 +42,10 @@ func defaults() Config {
 	return Config{Model: "small", Language: "auto", Mic: "default", Hotkey: "Ctrl+Alt+K", Mode: "clean", Theme: "system", Editing: "local", Summary: "local", Days: 30, AutoPaste: true}
 }
 func (c Config) validate() error {
-	if _, ok := speech[c.Model]; !ok || !slices.Contains([]string{"auto", "da", "en", "sv", "no", "de", "fr", "es"}, c.Language) || !slices.Contains(modes, c.Mode) || !slices.Contains([]int{0, 1, 7, 30, 90, -1}, c.Days) || len(c.Prompt) > 1200 || len(c.Mic) > 512 || !validShortcut(c.Hotkey) || len(c.Vocabulary) > 1000 {
+	if !validShortcut(c.Hotkey) {
+		return errors.New("Choose one key or a shortcut such as Ctrl+Shift+9. Try F8, RightCtrl or Mouse4.")
+	}
+	if _, ok := speech[c.Model]; !ok || !slices.Contains([]string{"auto", "da", "en", "sv", "no", "de", "fr", "es"}, c.Language) || !slices.Contains(modes, c.Mode) || !slices.Contains([]int{0, 1, 7, 30, 90, -1}, c.Days) || len(c.Prompt) > 1200 || len(c.Mic) > 512 || len(c.Vocabulary) > 1000 {
 		return errors.New("Check the settings and shortcut.")
 	}
 	if !slices.Contains([]string{"forest", "midnight", "lavender", "system"}, c.Theme) {
@@ -77,6 +80,7 @@ type Status struct {
 	Since                                                          int64
 	Level, Progress, Revision                                      int
 	Ready                                                          map[string]bool
+	Storage                                                        map[string]int64
 }
 type App struct {
 	sync.Mutex
@@ -94,6 +98,8 @@ type App struct {
 	workers         sync.WaitGroup
 	closing         bool
 	window          *exec.Cmd
+	keyTimer        *time.Timer
+	keyEpoch        uint64
 }
 
 func id() string {
@@ -185,6 +191,9 @@ func (a *App) configure(c Config) error {
 	}
 	c.AI = false
 	old := a.s.Config
+	if c.Hotkey != old.Hotkey && !shortcutAvailable(c.Hotkey, old.Hotkey) {
+		return errors.New("This shortcut is unavailable. Your previous key is still set.")
+	}
 	if c.Autostart != old.Autostart {
 		if e := autostart(c.Autostart); e != nil {
 			return e
@@ -242,6 +251,7 @@ func (a *App) launch() {
 	err := cmd.Wait()
 	a.Lock()
 	a.window = nil
+	a.captureShortcut(false)
 	closing := a.closing
 	a.Unlock()
 	if err != nil && !closing {
@@ -302,8 +312,15 @@ func (a *App) handler() http.Handler {
 			data = a.s
 		case "history":
 			data = map[string]any{"items": a.history, "last": a.last}
+		case "keyCapture":
+			if in.Key == "start" && a.s.State != "idle" {
+				err = errors.New("Finish dictating before setting a shortcut.")
+			} else {
+				a.captureShortcut(in.Key == "start")
+			}
 		case "config":
 			err = a.configure(in.Config)
+			a.captureShortcut(false)
 		case "get":
 			err = a.download(in.Key)
 		case "cancelGet":
@@ -487,6 +504,9 @@ func run() error {
 	desktop(a)
 	a.Lock()
 	a.closing = true
+	if a.keyTimer != nil {
+		a.keyTimer.Stop()
+	}
 	a.stopRefinement()
 	if a.window != nil {
 		a.window.Process.Kill()

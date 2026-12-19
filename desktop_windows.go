@@ -167,7 +167,60 @@ const infoMsg = 0x8003
 func refreshKeys(a *App)                       { u("PostMessageW", handle.Load(), keyMsg, 0, 0) }
 func notify(text string)                       { notice.Store(text); u("PostMessageW", handle.Load(), infoMsg, 0, 0) }
 func (a *App) startBubble(ctx context.Context) {}
-func hotcode(k string) (uintptr, uintptr)      { m, c, _ := shortcut(k); return m, c }
+func hotcode(k string) (uintptr, uintptr) {
+	m, v, _ := shortcut(k)
+	// Resolve Danish characters with the active layout, including OEM keys.
+	r := []rune(k)
+	if len(r) > 0 && (r[len(r)-1] == 'Æ' || r[len(r)-1] == 'Ø' || r[len(r)-1] == 'Å') {
+		vk := u("VkKeyScanW", uintptr(r[len(r)-1]+32))
+		if vk&0xffff == 0xffff || vk&0x0700 != 0 {
+			return 0, 0
+		}
+		v = vk & 255
+	}
+	return m, v
+}
+
+func shortcutAvailable(next, old string) bool {
+	if pollingKey(next) {
+		return true
+	}
+	m, k := hotcode(next)
+	if k == 0 {
+		return false
+	}
+	prevMod, prevKey := hotcode(old)
+	if m == prevMod && k == prevKey {
+		return true
+	}
+	// Probe a new binding on this thread before replacing a working shortcut.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	const probe = 0x5a5
+	if u("RegisterHotKey", 0, probe, m|0x4000, k) == 0 {
+		return false
+	}
+	u("UnregisterHotKey", 0, probe)
+	return true
+}
+
+func keyDown(code uintptr) bool { return u("GetAsyncKeyState", code)&0x8000 != 0 }
+func mouseModifiers() uintptr {
+	var m uintptr
+	if keyDown(18) {
+		m |= 1
+	}
+	if keyDown(17) {
+		m |= 2
+	}
+	if keyDown(16) {
+		m |= 4
+	}
+	if keyDown(91) || keyDown(92) {
+		m |= 8
+	}
+	return m
+}
 func desktop(a *App) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -175,7 +228,9 @@ func desktop(a *App) {
 	inst, _, _ := kernel.NewProc("GetModuleHandleW").Call(0)
 	name := wide("TaleklarFloatingStatus")
 	var icon trayIcon
-	var key uintptr
+	var key, buttonMods uintptr
+	var button buttonState
+	var poll bool
 	var pressed bool
 	var until time.Time
 	var caption string
@@ -192,10 +247,22 @@ func desktop(a *App) {
 			tray(0)
 		case keyMsg:
 			u("UnregisterHotKey", hwnd, 1)
+			u("KillTimer", hwnd, 2)
+			u("KillTimer", hwnd, 3)
+			pressed, poll = false, false
 			a.Lock()
+			if a.keyTimer != nil {
+				a.Unlock()
+				return 0
+			}
 			mods, k := hotcode(a.s.Config.Hotkey)
 			key = k
-			if u("RegisterHotKey", hwnd, 1, mods|0x4000, key) == 0 {
+			if pollingKey(a.s.Config.Hotkey) {
+				poll, buttonMods = true, mods
+				button = buttonState{down: keyDown(key)}
+				a.s.Warning = ""
+				u("SetTimer", hwnd, 3, 16, 0)
+			} else if key == 0 || u("RegisterHotKey", hwnd, 1, mods|0x4000, key) == 0 {
 				a.s.Warning = "Shortcut already in use. Choose another in Settings."
 				if _, err := os.Stat(a.path("valg.json")); os.IsNotExist(err) {
 					for _, alt := range []string{"Ctrl+Alt+F9", "Ctrl+Shift+F8", "Ctrl+Alt+F10"} {
@@ -215,6 +282,10 @@ func desktop(a *App) {
 			a.Unlock()
 		case 0x312:
 			a.Lock()
+			if poll || a.keyTimer != nil || a.s.State == "working" || wp != 1 || lp>>16 != key {
+				a.Unlock()
+				return 0
+			}
 			hold := a.s.Config.Hold
 			idle := a.s.State == "idle"
 			a.Unlock()
@@ -342,6 +413,28 @@ func desktop(a *App) {
 			u("SetTimer", hwnd, 1, 80, 0)
 			u("PostMessageW", hwnd, 0x113, 1, 0)
 		case 0x113:
+			if wp == 3 {
+				if !poll {
+					return 0
+				}
+				down := keyDown(key)
+				if down == button.down {
+					return 0
+				}
+				a.Lock()
+				hold := a.s.Config.Hold
+				ready := a.keyTimer == nil && !a.closing
+				match := ready && (a.s.State == "idle" || !hold && a.s.State == "recording") && (key > 6 || !down || buttonMods == mouseModifiers())
+				trigger, stop := button.tick(down, match, hold)
+				if stop && a.s.State == "recording" {
+					a.toggle(true, false)
+				}
+				a.Unlock()
+				if trigger {
+					a.hotkey()
+				}
+				return 0
+			}
 			if wp == 2 {
 				if pressed && u("GetAsyncKeyState", key)&0x8000 == 0 {
 					pressed = false

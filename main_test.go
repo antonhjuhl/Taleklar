@@ -217,12 +217,12 @@ func TestBareList(t *testing.T) {
 }
 
 func TestCustomShortcut(t *testing.T) {
-	for _, h := range []string{"Ctrl+Shift+9", "Win+Space", "Ctrl+F8", "F16", "Alt+Numpad7", "Ctrl+ArrowUp"} {
+	for _, h := range []string{"Ctrl+Shift+9", "Win+Space", "Ctrl+F8", "F16", "Alt+Numpad7", "Ctrl+ArrowUp", "K", "9", "Å", "Æ", "Ø", "Space", "Escape", "Ctrl", "RightCtrl", "LeftShift", "Mouse4", "Alt+Mouse5", "Numpad2", "IntlBackslash", "MiddleMouse"} {
 		if !validShortcut(h) {
 			t.Errorf("rejected %q", h)
 		}
 	}
-	for _, h := range []string{"A", "Ctrl", "Alt+Alt+J", "Ctrl+F25", "Ctrl+K\nX", "Ctrl+J;", "Ctrl++"} {
+	for _, h := range []string{"", "AA", "Ctrl+", "Ctrl+RightCtrl", "Mouse1", "F25", "Alt+Alt+J", "Ctrl+F25", "Ctrl+K\nX", "Ctrl+J;", "Ctrl++"} {
 		if validShortcut(h) {
 			t.Errorf("accepted %q", h)
 		}
@@ -287,5 +287,36 @@ func TestStreamKeepsSamples(t *testing.T) {
 	joined = append(joined, s.pending...)
 	if string(joined) != string(pcm) {
 		t.Fatal("lost or duplicated audio")
+	}
+}
+
+func TestButtonTransition(t *testing.T) {
+	for _, hold := range []bool{false, true} {
+		p := buttonState{down: true}
+		for i, step := range []struct{ down, match, trigger, stop bool }{
+			{true, true, false, false}, {false, true, false, false},
+			{true, false, false, false}, {true, true, false, false}, {false, true, false, false},
+			{true, true, true, false}, {true, true, false, false}, {false, false, false, hold},
+			{false, true, false, false}, {true, true, true, false},
+		} {
+			trigger, stop := p.tick(step.down, step.match, hold)
+			if trigger != step.trigger || stop != step.stop {
+				t.Fatalf("step %d hold %v trigger %v stop %v", i, hold, trigger, stop)
+			}
+		}
+	}
+	if !pollingKey("Ctrl+Mouse4") || !pollingKey("RightAlt") || pollingKey("Ctrl+K") || pollingKey("A") {
+		t.Fatal("wrong listener")
+	}
+}
+func TestStorage(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{"a.dll", "b.dll", "tekst-temp.txt"} {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte("12345"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := directoryBytes(dir); n != 10 {
+		t.Fatal(n)
 	}
 }

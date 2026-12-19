@@ -65,16 +65,42 @@ func present(path string, n int64) bool {
 	f, e := os.Stat(path)
 	return e == nil && f.Mode().IsRegular() && f.Size() == n
 }
+
+// Count installed files once on startup or after a download/removal.
+// Shared libraries live outside the model files and are counted separately.
+func directoryBytes(dir string) int64 {
+	var total int64
+	files, _ := os.ReadDir(dir)
+	for _, f := range files {
+		if f.Type().IsRegular() && !strings.HasPrefix(f.Name(), "tekst-") {
+			if info, err := f.Info(); err == nil {
+				total += info.Size()
+			}
+		}
+	}
+	return total
+}
 func (a *App) checkModels() {
+	a.s.Storage = map[string]int64{"runtime": directoryBytes(a.path(llamaDir))}
 	for k, p := range processors {
 		a.s.Ready[k] = a.processorReady(p)
+		if a.s.Ready[k] {
+			a.s.Storage[k] = directoryBytes(a.path(p.Dir))
+		}
 	}
 	for k, v := range speech {
 		a.s.Ready[k] = present(a.path(v.Name), v.Size)
+		if a.s.Ready[k] {
+			a.s.Storage[k] = v.Size
+		}
 	}
 	_, e := os.Stat(a.path(llamaDir + "/llama-completion" + suffix))
 	for k, x := range writers {
-		a.s.Ready[k] = e == nil && present(a.path(x.Name), x.Size)
+		installed := present(a.path(x.Name), x.Size)
+		a.s.Ready[k] = e == nil && installed
+		if installed {
+			a.s.Storage[k] = x.Size
+		}
 	}
 }
 func (a *App) setupEngine() error {

@@ -157,6 +157,9 @@ func deliver(text, target string, paste bool) string {
 	return "Copied. Press Ctrl+V."
 }
 
+// The compositor owns shortcuts on Wayland. On X11 xbindkeys reports failures.
+func shortcutAvailable(string, string) bool { return true }
+
 var renew = make(chan struct{}, 1)
 
 func refreshKeys(a *App) {
@@ -177,6 +180,15 @@ func desktop(a *App) {
 	for {
 		a.Lock()
 		key := a.s.Config.Hotkey
+		if a.keyTimer != nil {
+			a.Unlock()
+			select {
+			case <-a.quit:
+				return
+			case <-renew:
+				continue
+			}
+		}
 		a.s.Warning = ""
 		a.Unlock()
 		_, _, key = shortcut(key)

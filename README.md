@@ -2,18 +2,18 @@
 
 Dictate into a text field and choose how much to keep. Taleklar runs in its own desktop window on **Windows x64** and **CachyOS Linux x64**. Speech recognition, editing and summaries run on your computer. Once you have downloaded your chosen models, you can work offline.
 
-## Download 0.3.0
+## Download 0.3.1
 
 | Platform | Download | How to start |
 | --- | --- | --- |
-| Windows 10 or 11 | [Taleklar.exe](https://github.com/antonhjuhl/Taleklar/releases/download/v0.3.0/Taleklar.exe) | Save the file in a permanent folder and open it. No administrator access needed. |
-| CachyOS | [taleklar-0.3.0-1-x86_64.pkg.tar.zst](https://github.com/antonhjuhl/Taleklar/releases/download/v0.3.0/taleklar-0.3.0-1-x86_64.pkg.tar.zst) | Run the command below in the download folder, then open Taleklar from the applications menu. |
+| Windows 10 or 11 | [Taleklar.exe](https://github.com/antonhjuhl/Taleklar/releases/download/v0.3.1/Taleklar.exe) | Save the file in a permanent folder and open it. No administrator access needed. |
+| CachyOS | [taleklar-0.3.1-1-x86_64.pkg.tar.zst](https://github.com/antonhjuhl/Taleklar/releases/download/v0.3.1/taleklar-0.3.1-1-x86_64.pkg.tar.zst) | Run the command below in the download folder, then open Taleklar from the applications menu. |
 
 ```sh
-sudo pacman -U ./taleklar-0.3.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./taleklar-0.3.1-1-x86_64.pkg.tar.zst
 ```
 
-[Release notes and checksums](https://github.com/antonhjuhl/Taleklar/releases/tag/v0.3.0) are public. No GitHub login is needed. The files are unsigned. Windows may show an unknown publisher warning. Taleklar uses the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) on Windows and GTK 3 with WebKitGTK 4.1 on CachyOS. The speech engine requires a modern x86-64-v3 CPU with AVX2, FMA and F16C.
+[Release notes and checksums](https://github.com/antonhjuhl/Taleklar/releases/tag/v0.3.1) are public. No GitHub login is needed. The files are unsigned. Windows may show an unknown publisher warning. Taleklar uses the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) on Windows and GTK 3 with WebKitGTK 4.1 on CachyOS. The speech engine requires a modern x86-64-v3 CPU with AVX2, FMA and F16C.
 
 **Upgrading from an earlier version?** Quit the old app using its power button or Windows tray menu first. Closing the old tab leaves it running. On Windows, replace the old executable in its existing folder. On CachyOS, install the package and update any shortcut that points to the old executable. Your settings, models and saved text stay in the same data folder. If you have enabled autostart and moved the app, switch autostart off and on again.
 
@@ -24,13 +24,25 @@ sudo pacman -U ./taleklar-0.3.0-1-x86_64.pkg.tar.zst
 3. Choose a format on the Dictate screen. Place your cursor in another app and press **Ctrl+Alt+K**. Speak, then press the shortcut again. While recording, click **Original**, **Clean**, **Compact** or **Summary** in the floating bar to override your choice for just this recording.
 4. Use **Latest dictation** or **History** to compare and copy any version. The in-app recording button leaves the text in Taleklar so you can choose before copying.
 
-**Custom shortcuts** — In **Settings → Shortcut and paste**, click your current shortcut and press a new combination, or expand **Type a shortcut instead** and enter a combination such as `Ctrl+Shift+9`. A function key like F8 also works by itself. Some shortcuts are reserved by the OS or other apps. On Windows, hold-to-talk is optional.
+## Use one button or a combination
+
+Under **Settings → Shortcut and paste**, click the current shortcut. Press one key such as **F8**, or a combination such as **Ctrl+Shift+9**. Review the choice and click **Use shortcut**. Choose **Reset** to return to Ctrl+Alt+K.
+
+- A single letter, digit, arrow, Space or numpad key can work. A global shortcut may take that key away from other apps, including text editors. Pick an unused key. Windows checks for registration conflicts before saving.
+- On Windows you can also release a single modifier such as **RightCtrl** or choose **Mouse4**, **Mouse5** or **MiddleMouse**. The original action still works. A modifier may start dictation during other shortcuts. Try **Hold the shortcut to talk** for push-to-talk.
+- To enter a key by name, expand **Type a shortcut instead**, type the name and select **Review**. This also works for Escape, which cancels interactive capture. The operating system or keyboard firmware may reserve some keys.
 
 **CachyOS with Wayland** — Assign a custom shortcut in your desktop settings to `/usr/bin/taleklar --toggle`. Press it once to start and again to stop. Use **Ctrl+V** to paste. On X11 the app uses xbindkeys and can paste automatically. Recording requires PulseAudio or the PipeWire Pulse service.
 
 The global shortcut replaces your clipboard. Auto-paste tries to insert into the original window if it still has focus. Check the target field before dictating. If the text does not appear, use Ctrl+V or copy it from Taleklar. Each recording can last up to ten minutes.
 
 Closing the window keeps the shortcut available and releases the window process. Run Taleklar again to reopen it. The power button quits the app. **Settings → Appearance** offers System, Forest, Midnight and Lavender.
+
+## While gaming
+
+Choose a shortcut that the game leaves free. Turn off **Paste automatically** to keep the result on your clipboard and paste in chat when ready. Borderless windowed mode can help if full screen hides the recording bar. Taleklar processes longer recordings as you speak and inserts text after you stop.
+
+If performance drops, try Whisper Small with **Local rules**, then edit the saved transcript later. See **Settings → Model storage** for the disk space taken by installed model files and shared engines. GPU memory is separate and is used during processing.
 
 ## Four versions every time
 
