@@ -5,7 +5,10 @@ permissions:
   contents: read
 jobs:
   binaries:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CGO_ENABLED: '0'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -15,22 +18,52 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Test and build
+      - name: Test and build Windows and CachyOS
         run: |
           set -eu
+          go mod verify
           go vet ./...
           go test ./...
+          node --check ui/app.js
           mkdir dist
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -H=windowsgui" -o dist/Taleklar.exe .
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o taleklar .
-          node build/deb.mjs taleklar dist/taleklar_0.1.0_amd64.deb dist/Taleklar-linux-x64.tar.gz
-          dpkg-deb --info dist/taleklar_0.1.0_amd64.deb
-          dpkg-deb --contents dist/taleklar_0.1.0_amd64.deb
-          cp README.md dist/
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -H=windowsgui" -o dist/Taleklar.exe .
+          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o taleklar .
+          node build/cachyos.mjs taleklar dist/taleklar-0.2.0-1-x86_64.pkg.tar.zst
           cd dist
-          sha256sum Taleklar.exe *.deb *.tar.gz > SHA256SUMS.txt
+          sha256sum Taleklar.exe *.pkg.tar.zst > SHA256SUMS.txt
+      - name: Check CachyOS package with pacman
+        run: |
+          docker run --rm -v "$PWD/dist:/pkgs:ro" archlinux:base bash -ec 'pacman -Qip /pkgs/*.pkg.tar.zst && pacman -Qlp /pkgs/*.pkg.tar.zst | grep usr/bin/taleklar'
+          mkdir extracted
+          tar --zstd -xf dist/*.pkg.tar.zst -C extracted
+          cmp taleklar extracted/usr/bin/taleklar
+          test -x extracted/usr/bin/taleklar
+      - name: Open the packaged desktop app on a virtual Linux display
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 xvfb xauth xdotool
+          export TALEKLAR_HOME="$RUNNER_TEMP/taleklar-test"
+          export WEBKIT_DISABLE_DMABUF_RENDERER=1
+          xvfb-run -a bash -eu <<'TEST'
+          ./extracted/usr/bin/taleklar &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          timeout 40s xdotool search --sync --onlyvisible --name '^Taleklar$'
+          sleep 3
+          xdotool search --onlyvisible --name '^Taleklar$'
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          const {URL,Token}=JSON.parse(fs.readFileSync(process.env.TALEKLAR_HOME+'/session.json'))
+          const post=async op=>(await fetch('http://'+URL+'/api/'+op,{method:'POST',headers:{'X-Taleklar':Token},body:'{}'})).json()
+          const state=await post('status')
+          if(state.Version!=='0.2.0'||state.State!=='idle')throw Error('Unexpected status')
+          await post('exit')
+          JS
+          wait "$pid"
+          trap - EXIT
+          TEST
       - uses: actions/upload-artifact@v4
         with:
-          name: Taleklar-0.1.0
+          name: Taleklar-0.2.0
           path: dist/
 
