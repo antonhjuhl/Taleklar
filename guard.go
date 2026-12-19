@@ -20,9 +20,11 @@ func plausible(raw, result, mode, language string) bool {
 			if generic.MatchString(line) {
 				continue
 			}
-			for _, w := range listWords(line) {
-				if !slices.Contains(resultWords, w) {
-					return false
+			if len(strings.Fields(line)) < 32 {
+				for _, w := range listWords(line) {
+					if !slices.Contains(resultWords, w) {
+						return false
+					}
 				}
 			}
 			for _, v := range numbers.FindAllString(line, -1) {
@@ -52,16 +54,20 @@ func plausible(raw, result, mode, language string) bool {
 			return false
 		}
 	}
-	if negative.MatchString(a) != negative.MatchString(b) {
+	soft := multiple(raw) && !strings.Contains(a, "må ikke") && !strings.Contains(a, "skal ikke") && !strings.Contains(a, "vil ikke") && !strings.Contains(a, "send ikke") && !strings.Contains(a, "ikke sende") && (strings.Contains(a, "så det ikke") || strings.Contains(a, "så den ikke") || strings.Contains(a, "ikke kun"))
+	if !soft && negative.MatchString(a) != negative.MatchString(b) {
 		return false
 	}
 	for _, v := range []string{"ikke", "aldrig", "ingen", "not", "never", "without", "unless", "except"} {
+		if v == "ikke" && soft && strings.Contains(in, " ikke ") {
+			continue
+		}
 		if strings.Contains(out, " "+v+" ") != strings.Contains(in, " "+v+" ") {
 			return false
 		}
 	}
 	if language == "da" {
-		for _, v := range []string{"the", "with", "will", "should", "before", "after", "from", "and", "are", "must", "please", "meeting", "send the", "you", "mette", "jens", "nøglen", "nøgle", "taske"} {
+		for _, v := range []string{"the", "with", "will", "should", "before", "after", "from", "are", "must", "please", "meeting", "send the", "you", "mette", "jens", "nøglen", "nøgle", "taske"} {
 			if strings.Contains(out, " "+v+" ") && !strings.Contains(in, " "+v+" ") {
 				return false
 			}
@@ -71,7 +77,7 @@ func plausible(raw, result, mode, language string) bool {
 	for _, w := range strings.Fields(out) {
 		if len(w) > 2 {
 			total++
-			if strings.Contains(in, " "+w+" ") {
+			if strings.Contains(in, " "+w+" ") || (len([]rune(w)) >= 5 && strings.Contains(in, string([]rune(w)[:4]))) {
 				common++
 			}
 		}

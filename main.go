@@ -27,13 +27,13 @@ import (
 //go:embed ui/* build/*-LICENSE.txt
 var assets embed.FS
 
-const version = "0.2.0"
+const version = "0.3.0"
 
 var modes = []string{"raw", "clean", "compact", "short"}
 
 type Config struct {
 	Model, Language, Mic, Hotkey, Mode, Prompt string
-	Theme, Editing, Summary                    string
+	Theme, Editing, Summary, Vocabulary        string
 	Days                                       int
 	Hold, AutoPaste, Autostart, AI             bool
 }
@@ -42,14 +42,14 @@ func defaults() Config {
 	return Config{Model: "small", Language: "auto", Mic: "default", Hotkey: "Ctrl+Alt+K", Mode: "clean", Theme: "system", Editing: "local", Summary: "local", Days: 30, AutoPaste: true}
 }
 func (c Config) validate() error {
-	if _, ok := speech[c.Model]; !ok || !slices.Contains([]string{"auto", "da", "en", "sv", "no", "de", "fr", "es"}, c.Language) || !slices.Contains(modes, c.Mode) || !slices.Contains([]int{0, 1, 7, 30, 90, -1}, c.Days) || len(c.Prompt) > 1200 || len(c.Mic) > 512 || !validKey.MatchString(c.Hotkey) {
+	if _, ok := speech[c.Model]; !ok || !slices.Contains([]string{"auto", "da", "en", "sv", "no", "de", "fr", "es"}, c.Language) || !slices.Contains(modes, c.Mode) || !slices.Contains([]int{0, 1, 7, 30, 90, -1}, c.Days) || len(c.Prompt) > 1200 || len(c.Mic) > 512 || !validShortcut(c.Hotkey) || len(c.Vocabulary) > 1000 {
 		return errors.New("Check the settings and shortcut.")
 	}
 	if !slices.Contains([]string{"forest", "midnight", "lavender", "system"}, c.Theme) {
 		return errors.New("Choose a theme.")
 	}
 	for _, m := range []string{c.Editing, c.Summary} {
-		if !slices.Contains([]string{"local", "ai", "deep"}, m) {
+		if !slices.Contains([]string{"local", "ai", "deep", "editor", "pro"}, m) {
 			return errors.New("Choose a supported writing model.")
 		}
 	}
@@ -70,6 +70,8 @@ type Entry struct {
 }
 type Device struct{ ID, Name string }
 type Status struct {
+	CurrentMode, Stage, Refining, RefineMode, Engine               string
+	Elapsed                                                        int64
 	Config                                                         Config
 	Platform, Version, State, Message, Warning, Download, Delivery string
 	Since                                                          int64
@@ -85,6 +87,8 @@ type App struct {
 	stop            chan struct{}
 	cancel          context.CancelFunc
 	cancelDL        context.CancelFunc
+	cancelRefine    context.CancelFunc
+	job             uint64
 	quit            chan struct{}
 	once            sync.Once
 	workers         sync.WaitGroup
@@ -309,6 +313,9 @@ func (a *App) handler() http.Handler {
 		case "forget":
 			err = a.forget(in.Key)
 		case "delete":
+			if in.Key == "all" || in.Key == a.s.Refining {
+				a.stopRefinement()
+			}
 			h := []Entry{}
 			for _, r := range a.history {
 				if in.Key != "all" && r.ID != in.Key {
@@ -320,6 +327,10 @@ func (a *App) handler() http.Handler {
 				a.last = nil
 				a.s.Delivery = ""
 			}
+		case "mode":
+			err = a.pickMode(in.Key)
+		case "rewrite":
+			err = a.retryWriting(in.Key)
 		case "record", "test", "toggle":
 			err = a.toggle(op == "toggle", op == "test")
 		case "cancel":
@@ -343,7 +354,7 @@ func (a *App) handler() http.Handler {
 type Instance struct{ URL, Token, Version string }
 
 func run() error {
-	if len(os.Args) == 2 && os.Args[1] == "--window" {
+	if len(os.Args) == 2 && (os.Args[1] == "--window" || runtime.GOOS == "linux" && os.Args[1] == "--bubble") {
 		b, err := io.ReadAll(io.LimitReader(os.Stdin, 160))
 		addr := string(b)
 		if err != nil || !localAddress.MatchString(addr) {
@@ -406,7 +417,7 @@ func run() error {
 	}
 	defer lock.Close()
 	// Remove unfinished downloads and temporary AI inputs left by a crash.
-	for _, name := range []string{"", "llama-b13518"} {
+	for _, name := range []string{"", "llama-b13518", "llama-vulkan-b13518", "llama-cuda-b13518"} {
 		files, _ := os.ReadDir(a.path(name))
 		for _, f := range files {
 			n := f.Name()
@@ -476,6 +487,7 @@ func run() error {
 	desktop(a)
 	a.Lock()
 	a.closing = true
+	a.stopRefinement()
 	if a.window != nil {
 		a.window.Process.Kill()
 	}

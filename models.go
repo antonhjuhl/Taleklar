@@ -35,7 +35,8 @@ var speech = map[string]Artifact{
 var qwen = Artifact{"qwen.gguf", 1107409472, "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897", "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/d7f544eead698dbd1f15126ef60b45a1e1933222/Qwen3-1.7B-Q4_K_M.gguf"}
 
 var qwen4 = Artifact{"qwen4.gguf", 2497281120, "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597", "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/a06e946bb6b655725eafa393f4a9745d460374c9/Qwen3-4B-Instruct-2507-Q4_K_M.gguf"}
-var writers = map[string]Artifact{"ai": qwen, "deep": qwen4}
+var qwen35 = Artifact{"qwen35.gguf", 2740937888, "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4", "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf"}
+var writers = map[string]Artifact{"ai": qwen, "deep": qwen4, "editor": qwen35, "pro": {"qwen9.gguf", 5680522464, "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8", "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_K_M.gguf"}}
 
 func (a *App) restoreSettings() {
 	c := &a.s.Config
@@ -65,6 +66,9 @@ func present(path string, n int64) bool {
 	return e == nil && f.Mode().IsRegular() && f.Size() == n
 }
 func (a *App) checkModels() {
+	for k, p := range processors {
+		a.s.Ready[k] = a.processorReady(p)
+	}
 	for k, v := range speech {
 		a.s.Ready[k] = present(a.path(v.Name), v.Size)
 	}
@@ -152,13 +156,32 @@ func (a *App) fetch(ctx context.Context, x Artifact, base, total int64) error {
 	return os.Rename(f.Name(), path)
 }
 func unpack(path, dir string, win bool) error {
+	return unpackTool(path, dir, win, "llama-completion"+suffix)
+}
+func unpackTool(path, dir string, win bool, exe string) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
 	put := func(name string, r io.Reader) error {
 		name = filepath.Base(name)
-		if !strings.HasPrefix(name, "LICENSE") && name != "llama-completion"+suffix && !strings.HasSuffix(name, ".dll") && !strings.Contains(name, ".so") {
+		if !strings.HasPrefix(name, "LICENSE") && name != exe && !strings.HasSuffix(name, ".dll") && !strings.Contains(name, ".so") {
 			return nil
+		}
+		limit := int64(800 << 20)
+		if win && strings.HasSuffix(name, ".dll") {
+			f, e := os.OpenFile(filepath.Join(dir, name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+			if e != nil {
+				return e
+			}
+			n, e := io.Copy(f, io.LimitReader(r, limit))
+			closeErr := f.Close()
+			if e != nil {
+				return e
+			}
+			if n == limit {
+				return errors.New("Runtime file too large")
+			}
+			return closeErr
 		}
 		data, e := io.ReadAll(io.LimitReader(r, 128<<20))
 		if e != nil {
@@ -222,7 +245,7 @@ func unpack(path, dir string, win bool) error {
 			}
 		}
 	}
-	_, err := os.Stat(filepath.Join(dir, "llama-completion"+suffix))
+	_, err := os.Stat(filepath.Join(dir, exe))
 	return err
 }
 func (a *App) installAI(ctx context.Context, key string) error {
@@ -270,7 +293,8 @@ func (a *App) download(k string) error {
 	}
 	x, ok := speech[k]
 	_, writer := writers[k]
-	if !ok && !writer {
+	processor, tool := processors[k]
+	if !ok && !writer && !tool {
 		return errors.New("Unknown model.")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -284,7 +308,9 @@ func (a *App) download(k string) error {
 		defer debug.FreeOSMemory()
 		defer cancel()
 		var e error
-		if writer {
+		if tool {
+			e = a.installProcessor(ctx, processor)
+		} else if writer {
 			e = a.installAI(ctx, k)
 		} else {
 			e = a.fetch(ctx, x, 0, x.Size)
@@ -299,6 +325,8 @@ func (a *App) download(k string) error {
 			a.s.Message = "Download cancelled."
 		case e != nil:
 			a.s.Message = e.Error()
+		case tool:
+			a.s.Message = "Acceleration installed. Taleklar will use it automatically."
 		case writer:
 			a.s.Message = "Writing model ready. Choose where to use it in Settings."
 		default:
@@ -308,10 +336,16 @@ func (a *App) download(k string) error {
 	return nil
 }
 func (a *App) forget(k string) error {
-	if a.s.Download != "" || a.s.State != "idle" {
+	if a.s.Download != "" || a.s.State != "idle" || a.s.Refining != "" {
 		return errors.New("Wait for processing to finish.")
 	}
 	defer a.checkModels()
+	if k == "cuda" && a.s.Ready["cudawrite"] {
+		return errors.New("Remove NVIDIA writing first. It shares the speech runtime.")
+	}
+	if p, ok := processors[k]; ok {
+		return os.RemoveAll(a.path(p.Dir))
+	}
 	if x, ok := writers[k]; ok {
 		c := a.s.Config
 		if c.Editing == k {

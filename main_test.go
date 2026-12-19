@@ -215,3 +215,77 @@ func TestBareList(t *testing.T) {
 		t.Error("dropped context")
 	}
 }
+
+func TestCustomShortcut(t *testing.T) {
+	for _, h := range []string{"Ctrl+Shift+9", "Win+Space", "Ctrl+F8", "F16", "Alt+Numpad7", "Ctrl+ArrowUp"} {
+		if !validShortcut(h) {
+			t.Errorf("rejected %q", h)
+		}
+	}
+	for _, h := range []string{"A", "Ctrl", "Alt+Alt+J", "Ctrl+F25", "Ctrl+K\nX", "Ctrl+J;", "Ctrl++"} {
+		if validShortcut(h) {
+			t.Errorf("accepted %q", h)
+		}
+	}
+	if m, v, x := shortcut("Ctrl+Shift+9"); m != 6 || v != 57 || x != "Control + Shift + 9" {
+		t.Fatal(m, v, x)
+	}
+}
+
+func TestModeForOneRecording(t *testing.T) {
+	a := sample(t.TempDir())
+	if a.pickMode("compact") == nil {
+		t.Fatal("idle mode change")
+	}
+	a.s.State = "recording"
+	for _, m := range modes {
+		if a.pickMode(m) != nil || a.s.CurrentMode != m || a.s.Config.Mode != defaults().Mode {
+			t.Fatal("mode", m)
+		}
+	}
+	if a.pickMode("other") == nil {
+		t.Fatal("invalid mode")
+	}
+}
+
+func TestOutline(t *testing.T) {
+	raw := "Jeg vil gerne have en oversigt over alle møder på fredag og så vil jeg gerne have at vi sender planen til teamet inden frokost"
+	if out := localOutline(raw); !strings.Contains(out, "\n- ") || !strings.Contains(out, "fredag") || !strings.Contains(out, "frokost") {
+		t.Fatal(out)
+	}
+	c := defaults()
+	c.Language = "da"
+	if _, list := writingPrompt(raw, "compact", c, "pro"); !list {
+		t.Fatal("no list")
+	}
+	if _, list := writingPrompt(raw, "clean", c, "pro"); list {
+		t.Fatal("forced list")
+	}
+	if out := formatReply("1. One.\n\n• Two.\n- Three.", true); out != "- One.\n- Two.\n- Three." {
+		t.Fatal(out)
+	}
+	if out := formatReply("- Just one.", true); out != "Just one." {
+		t.Fatal(out)
+	}
+}
+
+func TestStreamKeepsSamples(t *testing.T) {
+	s := audioStream{ctx: context.Background(), send: make(chan []byte, 8)}
+	pcm := make([]byte, 32000*79)
+	for i := range pcm {
+		pcm[i] = byte(i % 251)
+	}
+	s.feed(pcm)
+	s.close()
+	var joined []byte
+	for b := range s.send {
+		if len(b) < 17*32000 || len(b) > 25*32000 {
+			t.Fatal("split", len(b))
+		}
+		joined = append(joined, b...)
+	}
+	joined = append(joined, s.pending...)
+	if string(joined) != string(pcm) {
+		t.Fatal("lost or duplicated audio")
+	}
+}

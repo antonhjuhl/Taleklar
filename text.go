@@ -8,7 +8,6 @@ import (
 	"unicode/utf8"
 )
 
-var validKey = regexp.MustCompile(`^(Ctrl\+Alt|Ctrl\+Shift|Alt\+Shift)\+(Space|[A-Z]|F(?:[1-9]|1[012]))$`)
 var filler = regexp.MustCompile(`(?i)(^|[\s,])(?:ø+h+m*|æ+h+m*|u+h+m*|e+r+m+|u+m{1,3})(?:[,.!?…]+)?([\s]|$)`)
 var spaceBefore = regexp.MustCompile(`\s+([,.:;!?])`)
 var word = regexp.MustCompile(`[\p{L}\p{N}]+`)
@@ -229,12 +228,50 @@ func extract(s string, short bool) string {
 	}
 	return strings.Join(lines, " ")
 }
+
+// Keep long, unpunctuated speech readable even without a writing model.
+var topicBreak = regexp.MustCompile(`(?i)\s+(?:(?:og |men )?så (?:(?:vil|skal|kan) (?:jeg|vi|du)|også)|(?:og )?(?:derudover|desuden|dernæst|for det andet|for det tredje|til sidst|secondly|finally|next up|in addition)|(?:og |and )(?:jeg vil også|jeg vil gerne|jeg har også|i also|i want|please|then we|also we))\b`)
+var speechHesitation = regexp.MustCompile(`(?i)(^|[ ,])(?:hvad hedder det|altså|du ved|you know|i mean)(?:,? +)`)
+
+func localOutline(s string) string {
+	if !multiple(s) {
+		return s
+	}
+	var lines []string
+	start := 0
+	for _, span := range topicBreak.FindAllStringIndex(s, -1) {
+		if len(strings.Fields(s[start:span[0]])) < 7 || len(strings.Fields(s[span[0]:])) < 4 {
+			continue
+		}
+		lines = append(lines, s[start:span[0]])
+		start = span[0]
+	}
+	if start == 0 {
+		lines = sentences(s)
+	} else {
+		lines = append(lines, s[start:])
+	}
+	if len(lines) < 2 {
+		return s
+	}
+	var out []string
+	for _, line := range lines {
+		t := tidy(speechHesitation.ReplaceAllString(strings.TrimSpace(line), "$1"))
+		if t != "" && !generic.MatchString(t) {
+			out = append(out, "- "+t)
+		}
+	}
+	if len(out) < 2 {
+		return s
+	}
+	return strings.Join(out, "\n")
+}
 func versions(raw string, c Config) map[string]string {
 	clean := tidy(raw)
 	if clean == "" {
 		clean = raw
 	}
-	return map[string]string{"raw": raw, "clean": clean, "compact": extract(clean, false), "short": extract(clean, true)}
+	return map[string]string{"raw": raw, "clean": clean, "compact": localOutline(extract(clean, false)), "short": localOutline(extract(clean, true))}
 }
 
 // Old history only stored selected versions. Do not lose genuine saved text.

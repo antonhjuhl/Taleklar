@@ -2,27 +2,29 @@
 
 Dictate into a text field and choose how much to keep. Taleklar runs in its own desktop window on **Windows x64** and **CachyOS Linux x64**. Speech recognition, editing and summaries run on your computer. Once you have downloaded your chosen models, you can work offline.
 
-## Download 0.2.0
+## Download 0.3.0
 
 | Platform | Download | How to start |
 | --- | --- | --- |
-| Windows 10 or 11 | [Taleklar.exe](https://github.com/antonhjuhl/Taleklar/releases/download/v0.2.0/Taleklar.exe) | Save the file in a permanent folder and open it. No administrator access needed. |
-| CachyOS | [taleklar-0.2.0-1-x86_64.pkg.tar.zst](https://github.com/antonhjuhl/Taleklar/releases/download/v0.2.0/taleklar-0.2.0-1-x86_64.pkg.tar.zst) | Run the command below in the download folder, then open Taleklar from the applications menu. |
+| Windows 10 or 11 | [Taleklar.exe](https://github.com/antonhjuhl/Taleklar/releases/download/v0.3.0/Taleklar.exe) | Save the file in a permanent folder and open it. No administrator access needed. |
+| CachyOS | [taleklar-0.3.0-1-x86_64.pkg.tar.zst](https://github.com/antonhjuhl/Taleklar/releases/download/v0.3.0/taleklar-0.3.0-1-x86_64.pkg.tar.zst) | Run the command below in the download folder, then open Taleklar from the applications menu. |
 
 ```sh
-sudo pacman -U ./taleklar-0.2.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./taleklar-0.3.0-1-x86_64.pkg.tar.zst
 ```
 
-[Release notes and checksums](https://github.com/antonhjuhl/Taleklar/releases/tag/v0.2.0) are public. No GitHub login is needed. The files are unsigned. Windows may show an unknown publisher warning. Taleklar uses the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) on Windows and GTK 3 with WebKitGTK 4.1 on CachyOS. The speech engine requires a modern x86-64-v3 CPU with AVX2, FMA and F16C.
+[Release notes and checksums](https://github.com/antonhjuhl/Taleklar/releases/tag/v0.3.0) are public. No GitHub login is needed. The files are unsigned. Windows may show an unknown publisher warning. Taleklar uses the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) on Windows and GTK 3 with WebKitGTK 4.1 on CachyOS. The speech engine requires a modern x86-64-v3 CPU with AVX2, FMA and F16C.
 
-**Upgrading from 0.1.0?** Quit the old app using its power button or Windows tray menu first. Closing the old tab leaves it running. On Windows, replace the old executable in its existing folder. On CachyOS, install the package and update any shortcut that points to the old executable. Your settings, models and saved text stay in the same data folder. If you have enabled autostart and moved the app, switch autostart off and on again.
+**Upgrading from an earlier version?** Quit the old app using its power button or Windows tray menu first. Closing the old tab leaves it running. On Windows, replace the old executable in its existing folder. On CachyOS, install the package and update any shortcut that points to the old executable. Your settings, models and saved text stay in the same data folder. If you have enabled autostart and moved the app, switch autostart off and on again.
 
 ## Make your first dictation
 
 1. Open Taleklar. Download **Whisper Small** for a good starting point (190 MB).
 2. In **Settings → Audio and language**, pick your microphone and click **Test microphone**. Choose **Danish** if you mainly speak Danish. Auto-detect works best with longer speech. The interface stays in English.
-3. Choose a format on the Dictate screen. Place your cursor in another app and press **Ctrl+Alt+K**. Speak, then press the shortcut again. On Windows the displayed shortcut may change if another app already uses it. You can also enable hold-to-talk.
+3. Choose a format on the Dictate screen. Place your cursor in another app and press **Ctrl+Alt+K**. Speak, then press the shortcut again. While recording, click **Original**, **Clean**, **Compact** or **Summary** in the floating bar to override your choice for just this recording.
 4. Use **Latest dictation** or **History** to compare and copy any version. The in-app recording button leaves the text in Taleklar so you can choose before copying.
+
+**Custom shortcuts** — In **Settings → Shortcut and paste**, click your current shortcut and press a new combination, or expand **Type a shortcut instead** and enter a combination such as `Ctrl+Shift+9`. A function key like F8 also works by itself. Some shortcuts are reserved by the OS or other apps. On Windows, hold-to-talk is optional.
 
 **CachyOS with Wayland** — Assign a custom shortcut in your desktop settings to `/usr/bin/taleklar --toggle`. Press it once to start and again to stop. Use **Ctrl+V** to paste. On X11 the app uses xbindkeys and can paste automatically. Recording requires PulseAudio or the PipeWire Pulse service.
 
@@ -35,23 +37,31 @@ Closing the window keeps the shortcut available and releases the window process.
 | Version | What you get |
 | --- | --- |
 | Original | The speech model's transcript, including any recognition errors. |
-| Clean | Fewer filler sounds and more consistent punctuation. |
-| Compact | A shorter message with the main details. |
+| Clean | Fewer filler words, with grammar and punctuation corrections when using AI. |
+| Compact | A shorter message with related details grouped together. Multiple requests can become bullet points. |
 | Summary | The key tasks, lists, decisions and deadlines. |
 
 Your selection controls what gets inserted. All four versions remain available together, even when some versions have identical wording. Older entries with missing versions are rebuilt from the best surviving text and marked. A missing original cannot be recovered exactly. If Taleklar replaces an empty closing remark with a fuller summary, you can expand **View earlier summary** to see the old one.
 
+## Writing and summaries
+
+**Whisper** turns audio into words. Taleklar starts processing longer recordings while you speak and looks for pauses to split the audio. **Settings → Writing and summaries** controls a separate local editing step. Choose a model for **Clean and Compact** and another for **Summary**, or use the same one for both. **Original** always skips editing.
+
+- **Local rules** use punctuation, phrases and sentence selection. They are fast and work best in English and Danish.
+- **Qwen** reads the transcript as a whole and can use context to correct recognition errors, remove false starts and group requests. Set **Writing instructions** to guide the tone. Add short spelling hints in **Speech recognition → Names and vocabulary**.
+- Only the selected format waits for AI. The other versions start with local rules. Select one to refine it, or use **Edit with** on a saved result. Very short messages and simple lists can skip automatic editing.
+- If the editor fails, the input is too long or checks catch issues such as changed numbers, Taleklar keeps the local version. Always check important details against Original. Both recognition and editing can make mistakes.
+
 ## Pick the right models
 
-| Task | Lightweight option | More demanding option |
+| Task | Lightweight option | Larger option |
 | --- | --- | --- |
 | Speech recognition | Whisper Base (60 MB) or Small (190 MB) | Whisper Turbo (574 MB) |
-| Clean and Compact | Local rules or Qwen 3 1.7B (1.11 GB) | Qwen 3 4B Instruct (2.50 GB) |
-| Summary | Local rules | Qwen 3 4B Instruct or the smaller 1.7B model |
+| Editing and summaries | Local rules or Qwen 3 1.7B (1.11 GB) | Qwen 3 4B Instruct (2.50 GB), Qwen 3.5 4B (2.74 GB) or Qwen 3.5 9B (5.68 GB) |
 
-For richer summaries at a lower cost, leave **Clean and Compact** on **Local rules**, download **Qwen 3 · 4B Instruct** in **Settings → Writing and summaries**, then select it under **Summary**. Downloads are optional. Both writing models share a small CPU runtime downloaded once. Using a writing model adds processing time. Each model process exits when its task is done. You can also add writing instructions, such as “Keep every task, owner and due date.”
+For a lightweight setup, start with Small and Local rules. For complex dictation on a machine with enough memory, try Turbo with Qwen 3.5 9B and select **Compact**. Choose **Danish** for Danish speech. All writing models share a CPU runtime and release their memory after editing.
 
-The default rules select sentences from the transcript and favor concrete information over microphone checks, greetings and vague endings. They work best in English and Danish. For a simple list, Taleklar keeps the items directly without asking a model to expand them. A model can rephrase more complex text. If a model fails, input is too long or checks catch issues such as missing list items or changed numbers, Taleklar uses local rules for that version. Always check important details against Original. Recognition errors and omissions are possible.
+**Settings → Hardware acceleration** offers optional downloads. On compatible NVIDIA systems running Windows, install **NVIDIA speech** first and then **NVIDIA writing**. With both Qwen 3.5 models installed, Taleklar can switch from 9B to 4B when graphics memory is limited. **Vulkan writing** is available on Windows and CachyOS. CPU processing can take considerably longer, especially while other apps are using the GPU.
 
 ## Privacy and storage
 

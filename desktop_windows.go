@@ -1,14 +1,14 @@
 package main
 
 import (
+	"context"
 	_ "embed"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
-	"strings"
+
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -101,7 +101,7 @@ func deliver(text, target string, paste bool) string {
 		return "Copied to clipboard."
 	}
 	held := func() bool {
-		return (u("GetAsyncKeyState", 17)|u("GetAsyncKeyState", 18)|u("GetAsyncKeyState", 16))&0x8000 != 0
+		return (u("GetAsyncKeyState", 17)|u("GetAsyncKeyState", 18)|u("GetAsyncKeyState", 16)|u("GetAsyncKeyState", 91)|u("GetAsyncKeyState", 92))&0x8000 != 0
 	}
 	for i := 0; i < 40 && held(); i++ {
 		time.Sleep(25 * time.Millisecond)
@@ -164,31 +164,10 @@ const trayMsg = 0x8001
 const keyMsg = 0x8002
 const infoMsg = 0x8003
 
-func refreshKeys(a *App) { u("PostMessageW", handle.Load(), keyMsg, 0, 0) }
-func notify(text string) { notice.Store(text); u("PostMessageW", handle.Load(), infoMsg, 0, 0) }
-func hotcode(k string) (uintptr, uintptr) {
-	var mods, code uintptr
-	for _, item := range strings.Split(k, "+") {
-		switch item {
-		case "Ctrl":
-			mods |= 2
-		case "Alt":
-			mods |= 1
-		case "Shift":
-			mods |= 4
-		case "Space":
-			code = 32
-		default:
-			if len(item) > 1 {
-				n, _ := strconv.Atoi(item[1:])
-				code = uintptr(111 + n)
-			} else {
-				code = uintptr(item[0])
-			}
-		}
-	}
-	return mods, code
-}
+func refreshKeys(a *App)                       { u("PostMessageW", handle.Load(), keyMsg, 0, 0) }
+func notify(text string)                       { notice.Store(text); u("PostMessageW", handle.Load(), infoMsg, 0, 0) }
+func (a *App) startBubble(ctx context.Context) {}
+func hotcode(k string) (uintptr, uintptr)      { m, c, _ := shortcut(k); return m, c }
 func desktop(a *App) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -200,8 +179,11 @@ func desktop(a *App) {
 	var pressed bool
 	var until time.Time
 	var caption string
-	var color uintptr = 0xb3f4bb
-	var font uintptr
+	var font, small uintptr
+	var status, state, mode, theme, stamp string
+	var level, frame int
+	var smooth int
+	const width, height = 268, 56
 	taskbar := u("RegisterWindowMessageW", uintptr(unsafe.Pointer(wide("TaskbarCreated"))))
 	tray := func(op uintptr) { shell.NewProc("Shell_NotifyIconW").Call(op, uintptr(unsafe.Pointer(&icon))) }
 	proc := syscall.NewCallback(func(hwnd, msg, wp, lp uintptr) uintptr {
@@ -262,25 +244,102 @@ func desktop(a *App) {
 					a.shutdown()
 				}
 			}
+		case 0x21: // MA_NOACTIVATE keeps the insertion target focused
+			return 3
+		case 0x201:
+			x, y := int(lp&65535), int((lp>>16)&65535)
+			if x >= 6 && x < 262 && y >= 26 && y < 54 {
+				a.Lock()
+				k := modes[(x-6)/64]
+				if a.pickMode(k) == nil {
+					mode = k
+				}
+				a.Unlock()
+				u("InvalidateRect", hwnd, 0, 0)
+			}
+			return 0
+		case 0x20:
+			if state == "recording" {
+				u("SetCursor", u("LoadCursorW", 0, 32649))
+				return 1
+			}
+			return u("DefWindowProcW", hwnd, msg, wp, lp)
+		case 0x14:
+			return 1
 		case 0xf:
 			var ps [96]byte
-			dc := u("BeginPaint", hwnd, uintptr(unsafe.Pointer(&ps[0])))
-			r := rect{0, 0, 340, 48}
-			brush := gd("CreateSolidBrush", 0x29251b)
-			u("FillRect", dc, uintptr(unsafe.Pointer(&r)), brush)
-			gd("DeleteObject", brush)
-			gd("SetTextColor", dc, color)
+			front := u("BeginPaint", hwnd, uintptr(unsafe.Pointer(&ps[0])))
+			dc := gd("CreateCompatibleDC", front)
+			bmp := gd("CreateCompatibleBitmap", front, width, height)
+			prevBmp := gd("SelectObject", dc, bmp)
+			prevPen := gd("SelectObject", dc, gd("GetStockObject", 8))
 			gd("SetBkMode", dc, 1)
-			prev := gd("SelectObject", dc, font)
-			r.L = 12
-			r.R -= 12
-			u("DrawTextW", dc, uintptr(unsafe.Pointer(wide(caption))), 0xffffffff, uintptr(unsafe.Pointer(&r)), 0x8825)
-			gd("SelectObject", dc, prev)
+			fill := func(x, y, w, h, r int, bg uintptr) {
+				brush := gd("CreateSolidBrush", bg)
+				old := gd("SelectObject", dc, brush)
+				gd("RoundRect", dc, uintptr(x), uintptr(y), uintptr(x+w+1), uintptr(y+h+1), uintptr(r), uintptr(r))
+				gd("SelectObject", dc, old)
+				gd("DeleteObject", brush)
+			}
+			printAt := func(txt string, x, y, w, h int, fg, face uintptr, center bool) {
+				r := rect{int32(x), int32(y), int32(x + w), int32(y + h)}
+				old := gd("SelectObject", dc, face)
+				gd("SetTextColor", dc, fg)
+				flags := uintptr(0x8824)
+				if center {
+					flags++
+				}
+				u("DrawTextW", dc, uintptr(unsafe.Pointer(wide(txt))), 0xffffffff, uintptr(unsafe.Pointer(&r)), flags)
+				gd("SelectObject", dc, old)
+			}
+			bg, fg, muted, highlight, edge := uintptr(0x302115), uintptr(0xfcf5ed), uintptr(0xdfcbbb), uintptr(0xfde683), uintptr(0x594431)
+			switch theme {
+			case "forest":
+				bg, fg, muted, highlight, edge = 0x342819, 0xfcfff7, 0xd4e7d4, 0x92feda, 0x5c5140
+			case "lavender":
+				bg, fg, muted, highlight, edge = 0x472934, 0xfffaff, 0xedd9e6, 0xffc7e4, 0x765264
+			}
+			fill(0, 0, width, height, 1, edge)
+			fill(1, 1, width-2, height-2, 24, bg)
+			if state == "recording" || state == "working" {
+				dot := highlight
+				if state == "recording" {
+					dot = 0x8580ff
+				}
+				fill(14, 10, 7, 7, 7, dot)
+				printAt(status, 29, 2, 91, 23, fg, font, false)
+				printAt(stamp, 116, 2, 45, 23, muted, small, true)
+				for i := 0; i < 15; i++ {
+					h := 4 + i/2
+					bar := edge
+					if state == "recording" && i*100 < smooth*15 || state == "working" && ((i+18-frame%18)%18) < 4 {
+						bar = highlight
+					}
+					fill(176+i*5, 14-h/2, 3, h, 2, bar)
+				}
+				for i, title := range []string{"Original", "Clean", "Compact", "Summary"} {
+					x := 6 + i*64
+					col := muted
+					if modes[i] == mode {
+						fill(x, 27, 62, 23, 13, highlight)
+						col = bg
+					}
+					printAt(title, x, 26, 62, 24, col, small, true)
+				}
+			} else {
+				fill(14, 24, 7, 7, 7, highlight)
+				printAt(caption, 30, 1, width-42, height-2, fg, font, false)
+			}
+			gd("BitBlt", front, 0, 0, width, height, dc, 0, 0, 0x00cc0020)
+			gd("SelectObject", dc, prevPen)
+			gd("SelectObject", dc, prevBmp)
+			gd("DeleteObject", bmp)
+			gd("DeleteDC", dc)
 			u("EndPaint", hwnd, uintptr(unsafe.Pointer(&ps[0])))
 		case infoMsg:
 			caption, _ = notice.Load().(string)
-			until = time.Now().Add(2600 * time.Millisecond)
-			u("SetTimer", hwnd, 1, 120, 0)
+			until = time.Now().Add(1550 * time.Millisecond)
+			u("SetTimer", hwnd, 1, 80, 0)
 			u("PostMessageW", hwnd, 0x113, 1, 0)
 		case 0x113:
 			if wp == 2 {
@@ -296,15 +355,17 @@ func desktop(a *App) {
 				return 0
 			}
 			a.Lock()
-			state, since, level := a.s.State, a.s.Since, a.s.Level
+			state, level, mode, theme = a.s.State, a.s.Level, a.s.CurrentMode, a.s.Config.Theme
+			since, stage := a.s.Since, a.s.Stage
 			a.Unlock()
-			color = 0xb3f4bb
+			smooth = max(level, smooth-8)
+			frame++
 			if state == "recording" {
-				sec := (time.Now().UnixMilli() - since) / 1000
-				caption = fmt.Sprintf("●   Recording    %02d:%02d    %s", sec/60, sec%60, strings.Repeat("ı", 1+level/8))
-				color = 0x8cafff
+				sec := max(0, (time.Now().UnixMilli()-since)/1000)
+				stamp = fmt.Sprintf("%02d:%02d", sec/60, sec%60)
+				status = "Recording"
 			} else if state == "working" {
-				caption = "Processing locally …"
+				status = stage
 			} else if time.Now().After(until) {
 				u("KillTimer", hwnd, 1)
 				u("ShowWindow", hwnd, 0)
@@ -312,7 +373,7 @@ func desktop(a *App) {
 			}
 			var area rect
 			u("SystemParametersInfoW", 48, 0, uintptr(unsafe.Pointer(&area)), 0)
-			u("SetWindowPos", hwnd, ^uintptr(0), uintptr((area.L+area.R-340)/2), uintptr(area.B-80), 340, 48, 0x50)
+			u("SetWindowPos", hwnd, ^uintptr(0), uintptr((area.L+area.R-width)/2), uintptr(area.B-height-18), width, height, 0x50)
 			u("InvalidateRect", hwnd, 0, 0)
 		case 0x10:
 			a.shutdown()
@@ -325,14 +386,15 @@ func desktop(a *App) {
 	})
 	wc := winclass{Proc: proc, Instance: inst, Name: name, Cursor: u("LoadCursorW", 0, 32512)}
 	u("RegisterClassW", uintptr(unsafe.Pointer(&wc)))
-	hwnd := u("CreateWindowExW", 0x08000088, uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(wide("Taleklar"))), 0x80000000, 0, 0, 340, 48, 0, 0, inst, 0)
+	hwnd := u("CreateWindowExW", 0x08000088, uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(wide("Taleklar"))), 0x80000000, 0, 0, width, height, 0, 0, inst, 0)
 	if hwnd == 0 {
 		showError("Could not open the recording indicator.")
 		return
 	}
 	handle.Store(hwnd)
-	u("SetWindowRgn", hwnd, gd("CreateRoundRectRgn", 0, 0, 341, 49, 44, 44), 0)
-	font = gd("CreateFontW", 18, 0, 0, 0, 550, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(wide("Segoe UI"))))
+	u("SetWindowRgn", hwnd, gd("CreateRoundRectRgn", 0, 0, width+1, height+1, 26, 26), 0)
+	small = gd("CreateFontW", 14, 0, 0, 0, 550, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(wide("Segoe UI"))))
+	font = gd("CreateFontW", 16, 0, 0, 0, 550, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(wide("Segoe UI"))))
 	icon.Size = uint32(unsafe.Sizeof(icon))
 	icon.Wnd = hwnd
 	icon.ID = 1
@@ -359,4 +421,5 @@ func desktop(a *App) {
 	u("UnregisterHotKey", hwnd, 1)
 	u("DestroyWindow", hwnd)
 	gd("DeleteObject", font)
+	gd("DeleteObject", small)
 }

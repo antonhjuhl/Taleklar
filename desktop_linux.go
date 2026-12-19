@@ -179,7 +179,7 @@ func desktop(a *App) {
 		key := a.s.Config.Hotkey
 		a.s.Warning = ""
 		a.Unlock()
-		key = strings.NewReplacer("Ctrl", "Control", "Space", "space", "+", " + ").Replace(key)
+		_, _, key = shortcut(key)
 		path := a.path("xbindkeys.conf")
 		binding := fmt.Sprintf("\"%s --toggle\"\n  %s\n", exe, key)
 		ctx, cancel := context.WithCancel(context.Background())

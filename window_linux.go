@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"github.com/ebitengine/purego"
 	"os"
+	"os/exec"
 	"os/signal"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"syscall"
 )
@@ -47,10 +50,29 @@ func showWindow(address string) error {
 	if initGTK(0, 0) == 0 {
 		return errors.New("Could not connect to your desktop.")
 	}
+	bubble := len(os.Args) == 2 && os.Args[1] == "--bubble"
 	window := newWindow(0)
 	setTitle(window, "Taleklar")
 	setIcon(window, "taleklar")
 	setSize(window, 1080, 795)
+	if bubble {
+		for name, on := range map[string]int32{"gtk_window_set_decorated": 0, "gtk_window_set_accept_focus": 0, "gtk_window_set_resizable": 0, "gtk_window_set_skip_taskbar_hint": 1, "gtk_window_set_keep_above": 1, "gtk_window_set_focus_on_map": 0} {
+			var apply func(uintptr, int32)
+			fn(&apply, name)
+			apply(window, on)
+		}
+		var move func(uintptr, int32, int32)
+		fn(&move, "gtk_window_move")
+		var screen func() uintptr
+		fn(&screen, "gdk_screen_get_default")
+		var width, height func(uintptr) int32
+		fn(&width, "gdk_screen_get_width")
+		fn(&height, "gdk_screen_get_height")
+		sc := screen()
+		move(window, (width(sc)-276)/2, height(sc)-134)
+		setSize(window, 276, 60)
+		address = strings.Replace(address, "/#", "/bubble.html#", 1)
+	}
 	view := makeView()
 	add(window, view)
 	var closed atomic.Bool
@@ -73,4 +95,15 @@ func showWindow(address string) error {
 	show(window)
 	loop()
 	return nil
+}
+
+func (a *App) startBubble(ctx context.Context) {
+	exe, e := os.Executable()
+	if e != nil {
+		return
+	}
+	cmd := exec.CommandContext(ctx, exe, "--bubble")
+	cmd.Dir = a.dir
+	cmd.Stdin = strings.NewReader("http://" + a.url + "/#" + a.token)
+	go func() { _ = cmd.Run() }()
 }
