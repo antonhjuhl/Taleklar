@@ -30,7 +30,7 @@ jobs:
           mkdir dist
           GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -H=windowsgui" -o dist/Taleklar.exe .
           GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o taleklar .
-          node build/cachyos.mjs taleklar dist/taleklar-0.3.1-1-x86_64.pkg.tar.zst
+          node build/cachyos.mjs taleklar dist/taleklar-0.4.0-1-x86_64.pkg.tar.zst
           cd dist
           sha256sum Taleklar.exe *.pkg.tar.zst > SHA256SUMS.txt
       - name: Check CachyOS package with pacman
@@ -58,7 +58,7 @@ jobs:
           const {URL,Token}=JSON.parse(fs.readFileSync(process.env.TALEKLAR_HOME+'/session.json'))
           const post=async op=>(await fetch('http://'+URL+'/api/'+op,{method:'POST',headers:{'X-Taleklar':Token},body:'{}'})).json()
           const state=await post('status')
-          if(state.Version!=='0.3.1'||state.State!=='idle')throw Error('Unexpected status')
+          if(state.Version!=='0.4.0'||state.State!=='idle')throw Error('Unexpected status')
           await post('exit')
           JS
           wait "$pid"
@@ -66,5 +66,5 @@ jobs:
           TEST
       - uses: actions/upload-artifact@v4
         with:
-          name: Taleklar-0.3.1
+          name: Taleklar-0.4.0
           path: dist/
