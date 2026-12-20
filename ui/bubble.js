@@ -7,12 +7,14 @@ const tick=async()=>{
  try{
  const s=await post('status')
  document.documentElement.dataset.palette=s.Config.Theme==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'midnight':'forest'):s.Config.Theme
- document.querySelector('#stage').textContent=s.Stage||'Recording'
+ document.querySelector('#stage').textContent=s.Stage||(s.AskActive?'Listening':'Recording')
  if(s.State==='recording')document.querySelector('#clock').textContent=new Date(Math.max(0,Date.now()-s.Since)).toISOString().slice(14,19)
  const meter=document.querySelector('#level')
  meter.value=s.Level
  meter.classList.toggle('processing',s.State==='working')
- for(const b of buttons){b.disabled=s.State!=='recording';b.classList.toggle('active',b.dataset.mode===s.CurrentMode)}
+ const label=document.querySelector('#askLine')
+ label.hidden=!s.AskActive;label.textContent=s.AskWeb?'Ask AI · Web search':'Ask AI · Local conversation'
+ for(const b of buttons){b.hidden=s.AskActive;b.disabled=s.State!=='recording';b.classList.toggle('active',b.dataset.mode===s.CurrentMode)}
  }finally{setTimeout(tick,120)}
 }
 tick()

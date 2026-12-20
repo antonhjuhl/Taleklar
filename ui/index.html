@@ -9,7 +9,7 @@
 <body>
 <header><div class="top wrap">
 <div class="brand"><img src="icon.svg" width="36" height="36" alt="">Taleklar</div>
-<nav><button data-page="home" class="selected"><i data-i="mic"></i>Dictate</button><button data-page="history"><i data-i="past"></i>History</button><button data-page="settings"><i data-i="sliders"></i>Settings</button></nav>
+<nav><button data-page="home" class="selected"><i data-i="mic"></i>Dictate</button><button data-page="ask"><i data-i="chat"></i>Ask AI</button><button data-page="history"><i data-i="past"></i>History</button><button data-page="settings"><i data-i="sliders"></i>Settings</button></nav>
 <div class="tools"><span id="connected"><b></b> On device</span><button id="exit" class="icon" title="Quit Taleklar" aria-label="Quit Taleklar"><i data-i="power"></i></button></div>
 </div></header>
 <main class="wrap">
@@ -32,6 +32,22 @@
 <div id="message" role="status"></div><small id="latency" hidden></small>
 <div class="heading sub"><h2>Latest dictation</h2><button data-page="history" class="link">View history <i data-i="arrow"></i></button></div>
 <div id="recent"></div>
+</section>
+<section id="ask" hidden>
+<div class="heading"><h1>Ask AI</h1><button class="plain" id="newChat">New chat</button></div>
+<article class="card chatCard">
+<div class="between chatHead"><div class="line"><i data-i="chip"></i><strong id="chatModel">Local model</strong></div><button class="link" id="chatKeys" title="Change Ask AI shortcut"></button></div>
+<div id="thread" role="log" aria-live="polite"></div>
+<div id="askState" aria-live="polite"></div>
+<div class="composer">
+<textarea id="question" aria-label="Ask AI" maxlength="1500" rows="2" placeholder="Ask a question or follow up…"></textarea>
+<div class="between composerBar">
+<label class="toggle"><input type="checkbox" id="webNext">Search web once</label>
+<div class="line"><button class="link" id="cancelAsk" hidden>Cancel</button><button class="plain" id="askMic"><i data-i="mic"></i><span id="micLabel">Speak</span></button><button id="sendAsk" class="askSend">Send <i data-i="arrow"></i></button></div>
+</div></div>
+<small id="webHint">Web search sends keywords from the next question to Bing. Audio and chat history stay on this device.</small>
+</article>
+<small class="chatFoot">Session only · Up to 12 questions shown. Recent replies inform follow-ups. Check important facts.</small>
 </section>
 <section id="history" hidden>
 <div class="heading"><h1>History</h1><button id="clear" class="link red"><i data-i="trash"></i>Clear history</button></div>
@@ -56,7 +72,9 @@
 </article>
 <article class="card">
 <h2><i data-i="keyboard"></i> Shortcut and paste</h2>
-<div id="keys"><label for="captureKey">Global shortcut</label>
+<div id="keys"><label for="bindingTarget">Global shortcut</label>
+<select id="bindingTarget"><option value="Hotkey">Dictate</option><option value="AskKey">Ask AI</option></select>
+<label for="captureKey" id="bindingName">Dictate shortcut</label>
 <div class="line"><button class="plain" id="captureKey"><i data-i="keyboard"></i><span id="combination">Record shortcut</span></button><button class="link" id="resetKey">Reset</button></div>
 <small id="keyHelp">Click the shortcut, then press one key, a shortcut or a side mouse button. F8 is a good starting point.</small>
 <div id="choice" hidden aria-live="polite">
@@ -69,7 +87,7 @@
 <small>Try A, Space, Escape, RightCtrl, Mouse4, Mouse5, MiddleMouse or Ctrl+Shift+9. Some keys are reserved by your system.</small></details></div>
 <label class="toggle" id="holdRow"><input type="checkbox" id="hold">Hold the shortcut to talk</label>
 <label class="toggle" id="pasteRow"><input type="checkbox" id="paste">Paste automatically with Ctrl+V</label>
-<small>Using the shortcut replaces your clipboard. If the text does not appear, press Ctrl+V.</small>
+<small>The Dictate shortcut replaces your clipboard. If the text does not appear, press Ctrl+V. Ask AI keeps answers in the conversation.</small>
 <label class="toggle"><input type="checkbox" id="auto">Start in the background at sign-in</label>
 </article>
 <article class="card">
@@ -94,6 +112,7 @@
 <article class="card">
 <h2><i data-i="type"></i> Writing and summaries</h2>
 <p>Whisper hears the words. A writing model then edits the transcript locally. It uses context to fix speech errors and groups multiple requests into bullet points.</p>
+<label for="askModel">Ask AI</label><select id="askModel"></select><small>Auto prefers Qwen 3.5 4B for lighter conversations. The model unloads after each reply.</small>
 <label for="editing">Clean and Compact</label><select id="editing"></select>
 <small>Clean keeps the details and corrects grammar. Compact removes repetition and groups related requests.</small><label for="summary">Summary</label><select id="summary"></select>
 <small>Summary keeps key decisions, actions and deadlines. Local rules select sentences without interpreting their meaning. Review important details against Original.</small>

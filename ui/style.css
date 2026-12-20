@@ -168,3 +168,34 @@ html::-webkit-scrollbar,textarea::-webkit-scrollbar,pre::-webkit-scrollbar{width
 #cancelKey{padding:9px}
 #diskUsage{display:block;font-size:19px;color:var(--green);margin-top:15px;font-variant-numeric:tabular-nums}
 .manualShortcut input{flex:1}
+
+#ask{max-width:870px;margin:auto}
+.chatCard{display:flex;flex-direction:column;min-height:370px;height:clamp(420px,calc(100vh - 260px),850px);padding:20px 24px}
+.chatHead{border-bottom:1px solid var(--line);padding-bottom:12px;gap:12px;font-size:14px}
+.chatHead svg,.chatHead strong,#newChat{color:var(--green)}
+#thread{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:22px 10px 0 2px;scrollbar-gutter:stable;overflow-wrap:anywhere}
+.threadStart{display:grid;place-content:center;justify-items:center;text-align:center;height:100%;padding:20px}
+.threadStart>svg{width:44px;height:44px;padding:10px;border-radius:15px;background:var(--tint);color:var(--green);margin-bottom:13px}
+.threadStart strong{font-size:21px;letter-spacing:-.4px}
+.threadStart p{margin:6px auto;max-width:430px}
+.questionLine{margin:0 0 14px auto;padding:10px 16px;max-width:85%;width:fit-content;background:var(--tint);border-radius:16px 16px 3px 16px;white-space:pre-wrap}
+.answerLine{white-space:pre-wrap;line-height:1.6;max-width:95%}
+.replyMeta{margin:4px 0 22px;gap:17px;flex-wrap:wrap;font-size:12px;color:var(--dim)}
+.replyMeta button,.refs button{font-size:12px}
+.refs{display:grid;gap:5px;margin:12px 0}
+.refs button{display:block;white-space:normal;text-align:left;overflow-wrap:anywhere;padding:8px 12px;border-radius:10px}
+.refs small{margin:3px 0 0;font-weight:400;font-size:12px}
+.composer{border:1px solid var(--line);border-radius:17px;background:var(--canvas);padding:10px 14px 12px}
+.composer:focus-within{border-color:var(--focus)}
+#question{border:0;background:transparent;outline:0;resize:none;padding:3px 0 8px;max-height:120px;line-height:1.5;width:100%}
+.composerBar{gap:8px;flex-wrap:wrap}
+.composerBar label{margin:0;font-size:13px}
+.askSend{border-radius:11px;background:var(--green);color:var(--surface);padding:10px 15px}
+button.askSend:not(:disabled):hover{background:var(--green);opacity:.88}
+#askState{font-size:13px;color:var(--green);font-weight:600;padding:7px 0}
+#askState:empty{padding:0}
+#webHint,.chatFoot{font-size:12px}
+.chatFoot{text-align:center;margin:14px auto}
+#askLine{width:100%;text-align:center;color:var(--green)}
+@media(max-width:970px){nav button{padding:10px 9px}}
+@media(max-width:630px){.chatCard{padding:14px}.chatHead{flex-wrap:wrap}nav button{font-size:12px;padding:9px 5px}nav button svg{display:none}.composerBar .line{margin-left:auto}.chatHead .line{font-size:12px}}
