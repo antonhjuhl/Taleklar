@@ -36,7 +36,7 @@ for(const [path] of payload){
 }
 const size=payload.reduce((s,[,data])=>s+Buffer.byteLength(data),0)
 const deps=['glibc','gcc-libs','gtk3','webkit2gtk-4.1','libpulse','libnotify','wl-clipboard','xclip','xdotool','xbindkeys']
-const info=['pkgname = taleklar','pkgbase = taleklar','pkgver = 0.3.1-1',
+const info=['pkgname = taleklar','pkgbase = taleklar','pkgver = 0.4.0-1',
  'pkgdesc = Offline desktop dictation, editing and summaries for CachyOS (x86-64-v3)',
  'url = https://github.com/antonhjuhl/Taleklar','builddate = '+timestamp,
  'packager = Taleklar project','size = '+size,'arch = x86_64','license = custom',
