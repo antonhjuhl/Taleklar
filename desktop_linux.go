@@ -172,7 +172,7 @@ func desktop(a *App) {
 	exe, _ := os.Executable()
 	if wayland() {
 		a.Lock()
-		a.s.Warning = "Wayland · Assign a desktop shortcut to " + exe + " --toggle and paste with Ctrl+V."
+		a.s.Warning = "Wayland · Assign a desktop shortcut to " + exe + " --toggle for Dictate and " + exe + " --ask for Ask AI. Paste with Ctrl+V."
 		a.Unlock()
 		<-a.quit
 		return
@@ -180,6 +180,7 @@ func desktop(a *App) {
 	for {
 		a.Lock()
 		key := a.s.Config.Hotkey
+		askKey := a.s.Config.AskKey
 		if a.keyTimer != nil {
 			a.Unlock()
 			select {
@@ -194,6 +195,10 @@ func desktop(a *App) {
 		_, _, key = shortcut(key)
 		path := a.path("xbindkeys.conf")
 		binding := fmt.Sprintf("\"%s --toggle\"\n  %s\n", exe, key)
+		if askKey != "" {
+			_, _, name := shortcut(askKey)
+			binding += fmt.Sprintf("\n\"%s --ask\"\n  %s\n", exe, name)
+		}
 		ctx, cancel := context.WithCancel(context.Background())
 		cmd := exec.CommandContext(ctx, "xbindkeys", "-n", "-f", path)
 		exited := make(chan struct{})
@@ -223,3 +228,5 @@ func desktop(a *App) {
 		}
 	}
 }
+
+func launchSource(link string) { _ = exec.Command("xdg-open", link).Run() }

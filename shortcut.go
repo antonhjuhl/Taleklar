@@ -116,3 +116,35 @@ func (p *buttonState) tick(down, match, hold bool) (trigger, stop bool) {
 	p.down = down
 	return
 }
+
+func sameBinding(first, second string) bool {
+	if first == "" || second == "" {
+		return false
+	}
+	m, k, _ := shortcut(first)
+	n, l, _ := shortcut(second)
+	if m == n && k == l {
+		return true
+	}
+	// Generic modifiers trigger on either side.
+	for _, group := range []struct{ key, left, right uintptr }{{16, 160, 161}, {17, 162, 163}, {18, 164, 165}} {
+		if k == group.key && (l == group.left || l == group.right) || l == group.key && (k == group.left || k == group.right) {
+			return true
+		}
+	}
+	// Avoid starting the modifier binding when the other chord is used.
+	bit := func(k uintptr) uintptr {
+		switch k {
+		case 16, 160, 161:
+			return 4
+		case 17, 162, 163:
+			return 2
+		case 18, 164, 165:
+			return 1
+		case 91, 92:
+			return 8
+		}
+		return 0
+	}
+	return bit(k)&n != 0 || bit(l)&m != 0
+}

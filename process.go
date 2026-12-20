@@ -45,10 +45,24 @@ func meter(b []byte) int {
 	return max(0, min(100, int(25*math.Log10(1+rms/2))))
 }
 func (a *App) toggle(external, test bool) error {
+	return a.beginRecording(external, test, false)
+}
+func (a *App) toggleAsk(external bool) error {
+	if a.s.State == "idle" {
+		if err := a.checkAsk(); err != nil {
+			return err
+		}
+	}
+	return a.beginRecording(external, false, true)
+}
+func (a *App) beginRecording(external, test, ask bool) error {
 	if a.closing {
 		return errors.New("Taleklar is closing.")
 	}
 	if a.s.State == "recording" || a.s.State == "test" {
+		if ask != a.s.AskActive {
+			return errors.New("Use the shortcut that started this recording.")
+		}
 		if a.stop != nil {
 			close(a.stop)
 			a.stop = nil
@@ -64,6 +78,10 @@ func (a *App) toggle(external, test bool) error {
 		return errors.New(a.s.Message)
 	}
 	a.stopRefinement()
+	if ask {
+		a.startAsk()
+		c.Mode = "ask"
+	}
 	a.s.CurrentMode = c.Mode
 	a.s.Engine = ""
 	a.s.Stage = ""
@@ -79,7 +97,7 @@ func (a *App) toggle(external, test bool) error {
 	a.cancel = cancel
 	a.stop = make(chan struct{})
 	target := ""
-	if external {
+	if external && !ask {
 		target = activeTarget()
 	}
 	a.workers.Add(1)
@@ -90,6 +108,8 @@ func (a *App) capture(ctx context.Context, c Config, stop <-chan struct{}, test,
 	defer a.workers.Done()
 	defer debug.FreeOSMemory()
 	var msg string
+	ask := c.Mode == "ask"
+	shown := false
 	defer func() {
 		a.Lock()
 		if ctx.Err() != nil {
@@ -101,11 +121,19 @@ func (a *App) capture(ctx context.Context, c Config, stop <-chan struct{}, test,
 		a.s.State = "idle"
 		a.s.CurrentMode = ""
 		a.s.Stage = ""
-		a.s.Message = msg
+		if ask {
+			a.finishAsk(msg)
+			if external && !shown && !a.closing && msg != "Cancelled." {
+				a.s.AskPage++
+				go a.launch()
+			}
+		} else {
+			a.s.Message = msg
+		}
 		a.s.Level = 0
 		a.s.Since = 0
 		a.Unlock()
-		if !test {
+		if !test && msg != "" {
 			notify(msg)
 		}
 	}()
@@ -165,6 +193,11 @@ func (a *App) capture(ctx context.Context, c Config, stop <-chan struct{}, test,
 	start := time.Now()
 	a.s.State = "working"
 	a.s.Stage = "Transcribing"
+	if ask && external {
+		a.s.AskPage++
+		shown = true
+		go a.launch()
+	}
 	if a.s.CurrentMode != "" {
 		c.Mode = a.s.CurrentMode
 	}
@@ -176,6 +209,13 @@ func (a *App) capture(ctx context.Context, c Config, stop <-chan struct{}, test,
 	text, e := stream.finish()
 	if e != nil {
 		msg = e.Error()
+		return
+	}
+	if ask {
+		msg = a.answer(ctx, text)
+		if msg == "" {
+			msg = "Answer ready."
+		}
 		return
 	}
 	ent := Entry{ID: id(), When: time.Now().UnixMilli(), Seconds: max(1, total/32000), Mode: c.Mode, Texts: versions(text, c), Edition: 3, Engines: map[string]string{}}
@@ -223,11 +263,21 @@ func (a *App) capture(ctx context.Context, c Config, stop <-chan struct{}, test,
 		msg = fmt.Sprintf("%s Could not save history.", msg)
 	}
 }
-func (a *App) hotkey() {
+func (a *App) hotkey(ask bool) {
 	a.Lock()
-	if e := a.toggle(true, false); e != nil {
+	var e error
+	if ask {
+		e = a.toggleAsk(true)
+	} else {
+		e = a.toggle(true, false)
+	}
+	if e != nil {
 		notify(e.Error())
-		if !a.s.Ready[a.s.Config.Model] {
+		if ask && a.s.State == "idle" {
+			a.s.AskPage++
+			a.s.AskNote = e.Error()
+			go a.launch()
+		} else if !a.s.Ready[a.s.Config.Model] {
 			go a.launch()
 		}
 	}

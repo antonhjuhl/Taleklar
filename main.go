@@ -27,11 +27,12 @@ import (
 //go:embed ui/* build/*-LICENSE.txt
 var assets embed.FS
 
-const version = "0.3.1"
+const version = "0.4.0"
 
 var modes = []string{"raw", "clean", "compact", "short"}
 
 type Config struct {
+	AskKey, AskModel                           string
 	Model, Language, Mic, Hotkey, Mode, Prompt string
 	Theme, Editing, Summary, Vocabulary        string
 	Days                                       int
@@ -39,10 +40,18 @@ type Config struct {
 }
 
 func defaults() Config {
-	return Config{Model: "small", Language: "auto", Mic: "default", Hotkey: "Ctrl+Alt+K", Mode: "clean", Theme: "system", Editing: "local", Summary: "local", Days: 30, AutoPaste: true}
+	return Config{AskKey: "Ctrl+Alt+J", Model: "small", Language: "auto", Mic: "default", Hotkey: "Ctrl+Alt+K", Mode: "clean", Theme: "system", Editing: "local", Summary: "local", Days: 30, AutoPaste: true}
 }
 func (c Config) validate() error {
-	if !validShortcut(c.Hotkey) {
+	if c.AskModel != "" {
+		if _, ok := writers[c.AskModel]; !ok {
+			return errors.New("Choose an available Ask AI model.")
+		}
+	}
+	if c.AskKey != "" && sameBinding(c.AskKey, c.Hotkey) {
+		return errors.New("Choose different shortcuts for Dictate and Ask AI.")
+	}
+	if !validShortcut(c.Hotkey) || c.AskKey != "" && !validShortcut(c.AskKey) {
 		return errors.New("Choose one key or a shortcut such as Ctrl+Shift+9. Try F8, RightCtrl or Mouse4.")
 	}
 	if _, ok := speech[c.Model]; !ok || !slices.Contains([]string{"auto", "da", "en", "sv", "no", "de", "fr", "es"}, c.Language) || !slices.Contains(modes, c.Mode) || !slices.Contains([]int{0, 1, 7, 30, 90, -1}, c.Days) || len(c.Prompt) > 1200 || len(c.Mic) > 512 || len(c.Vocabulary) > 1000 {
@@ -73,6 +82,9 @@ type Entry struct {
 }
 type Device struct{ ID, Name string }
 type Status struct {
+	AskActive, AskWeb, WebNext                                     bool
+	ChatRevision, AskPage                                          uint64
+	AskNote                                                        string
 	CurrentMode, Stage, Refining, RefineMode, Engine               string
 	Elapsed                                                        int64
 	Config                                                         Config
@@ -83,6 +95,7 @@ type Status struct {
 	Storage                                                        map[string]int64
 }
 type App struct {
+	chat []Turn
 	sync.Mutex
 	dir, url, token string
 	s               Status
@@ -191,6 +204,9 @@ func (a *App) configure(c Config) error {
 	}
 	c.AI = false
 	old := a.s.Config
+	if c.AskKey != "" && c.AskKey != old.AskKey && !shortcutAvailable(c.AskKey, old.AskKey) {
+		return errors.New("Ask AI shortcut unavailable. Choose a different key.")
+	}
 	if c.Hotkey != old.Hotkey && !shortcutAvailable(c.Hotkey, old.Hotkey) {
 		return errors.New("This shortcut is unavailable. Your previous key is still set.")
 	}
@@ -206,7 +222,7 @@ func (a *App) configure(c Config) error {
 		return err
 	}
 	a.s.Config = c
-	if c.Hotkey != old.Hotkey || c.Hold != old.Hold {
+	if c.Hotkey != old.Hotkey || c.AskKey != old.AskKey || c.Hold != old.Hold {
 		a.s.Warning = ""
 		go refreshKeys(a)
 	}
@@ -251,6 +267,8 @@ func (a *App) launch() {
 	err := cmd.Wait()
 	a.Lock()
 	a.window = nil
+	a.s.WebNext = false
+	a.s.AskPage = 0
 	a.captureShortcut(false)
 	closing := a.closing
 	a.Unlock()
@@ -310,6 +328,22 @@ func (a *App) handler() http.Handler {
 			go a.launch()
 		case "status":
 			data = a.s
+		case "chat":
+			data = a.chat
+		case "newChat":
+			err = a.clearChat()
+		case "webNext":
+			if a.s.AskActive || a.s.State != "idle" {
+				err = errors.New("Wait for the current question to finish.")
+			} else {
+				a.s.WebNext = in.Key == "on"
+			}
+		case "question":
+			err = a.typedQuestion(in.Key)
+		case "ask", "askVoice":
+			err = a.toggleAsk(op == "ask")
+		case "source":
+			err = a.openSource(in.Key)
 		case "history":
 			data = map[string]any{"items": a.history, "last": a.last}
 		case "keyCapture":
@@ -396,7 +430,8 @@ func run() error {
 	}
 	a := &App{dir: dir, token: id(), quit: make(chan struct{}), s: Status{Config: defaults(), Version: version, Platform: platform(), State: "idle", Ready: map[string]bool{}}}
 	bg := slices.Contains(os.Args, "--background")
-	toggle := slices.Contains(os.Args, "--toggle")
+	ask := slices.Contains(os.Args, "--ask")
+	toggle := ask || slices.Contains(os.Args, "--toggle")
 	lock, e := takeLock(a.path("app.lock"))
 	if e != nil {
 		var x Instance
@@ -416,6 +451,9 @@ func run() error {
 			op := "open"
 			if toggle {
 				op = "toggle"
+				if ask {
+					op = "ask"
+				}
 			}
 			req, _ := http.NewRequest("POST", "http://"+x.URL+"/api/"+op, nil)
 			req.Header.Set("X-Taleklar", x.Token)
@@ -445,6 +483,9 @@ func run() error {
 	}
 	if e = readJSON(a.path("valg.json"), &a.s.Config); e != nil {
 		return e
+	}
+	if sameBinding(a.s.Config.Hotkey, a.s.Config.AskKey) && a.s.Config.AskKey == defaults().AskKey {
+		a.s.Config.AskKey = "F9"
 	}
 	if e = a.s.Config.validate(); e != nil {
 		return e
@@ -496,7 +537,13 @@ func run() error {
 	}
 	if toggle {
 		a.Lock()
-		if a.toggle(true, false) != nil {
+		var err error
+		if ask {
+			err = a.toggleAsk(true)
+		} else {
+			err = a.toggle(true, false)
+		}
+		if err != nil {
 			go a.launch()
 		}
 		a.Unlock()

@@ -95,7 +95,7 @@ func (s *audioStream) finish() (string, error) {
 	return strings.Join(s.text, " "), nil
 }
 func (a *App) pickMode(mode string) error {
-	if !slices.Contains(modes, mode) || a.s.State != "recording" {
+	if a.s.AskActive || !slices.Contains(modes, mode) || a.s.State != "recording" {
 		return errors.New("Choose a format during recording.")
 	}
 	a.s.CurrentMode = mode

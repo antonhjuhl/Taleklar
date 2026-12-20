@@ -1,19 +1,19 @@
 # Taleklar
 
-Dictate into a text field and choose how much to keep. Taleklar runs in its own desktop window on **Windows x64** and **CachyOS Linux x64**. Speech recognition, editing and summaries run on your computer. Once you have downloaded your chosen models, you can work offline.
+Dictate into a text field and choose how much to keep. Taleklar runs in its own desktop window on **Windows x64** and **CachyOS Linux x64**. Speech recognition, editing, summaries and Ask AI run on your computer. Web search is optional. Once you have downloaded your chosen models, you can work offline.
 
-## Download 0.3.1
+## Download 0.4.0
 
 | Platform | Download | How to start |
 | --- | --- | --- |
-| Windows 10 or 11 | [Taleklar.exe](https://github.com/antonhjuhl/Taleklar/releases/download/v0.3.1/Taleklar.exe) | Save the file in a permanent folder and open it. No administrator access needed. |
-| CachyOS | [taleklar-0.3.1-1-x86_64.pkg.tar.zst](https://github.com/antonhjuhl/Taleklar/releases/download/v0.3.1/taleklar-0.3.1-1-x86_64.pkg.tar.zst) | Run the command below in the download folder, then open Taleklar from the applications menu. |
+| Windows 10 or 11 | [Taleklar.exe](https://github.com/antonhjuhl/Taleklar/releases/download/v0.4.0/Taleklar.exe) | Save the file in a permanent folder and open it. No administrator access needed. |
+| CachyOS | [taleklar-0.4.0-1-x86_64.pkg.tar.zst](https://github.com/antonhjuhl/Taleklar/releases/download/v0.4.0/taleklar-0.4.0-1-x86_64.pkg.tar.zst) | Run the command below in the download folder, then open Taleklar from the applications menu. |
 
 ```sh
-sudo pacman -U ./taleklar-0.3.1-1-x86_64.pkg.tar.zst
+sudo pacman -U ./taleklar-0.4.0-1-x86_64.pkg.tar.zst
 ```
 
-[Release notes and checksums](https://github.com/antonhjuhl/Taleklar/releases/tag/v0.3.1) are public. No GitHub login is needed. The files are unsigned. Windows may show an unknown publisher warning. Taleklar uses the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) on Windows and GTK 3 with WebKitGTK 4.1 on CachyOS. The speech engine requires a modern x86-64-v3 CPU with AVX2, FMA and F16C.
+[Release notes and checksums](https://github.com/antonhjuhl/Taleklar/releases/tag/v0.4.0) are public. No GitHub login is needed. The files are unsigned. Windows may show an unknown publisher warning. Taleklar uses the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) on Windows and GTK 3 with WebKitGTK 4.1 on CachyOS. The speech engine requires a modern x86-64-v3 CPU with AVX2, FMA and F16C.
 
 **Upgrading from an earlier version?** Quit the old app using its power button or Windows tray menu first. Closing the old tab leaves it running. On Windows, replace the old executable in its existing folder. On CachyOS, install the package and update any shortcut that points to the old executable. Your settings, models and saved text stay in the same data folder. If you have enabled autostart and moved the app, switch autostart off and on again.
 
@@ -24,9 +24,28 @@ sudo pacman -U ./taleklar-0.3.1-1-x86_64.pkg.tar.zst
 3. Choose a format on the Dictate screen. Place your cursor in another app and press **Ctrl+Alt+K**. Speak, then press the shortcut again. While recording, click **Original**, **Clean**, **Compact** or **Summary** in the floating bar to override your choice for just this recording.
 4. Use **Latest dictation** or **History** to compare and copy any version. The in-app recording button leaves the text in Taleklar so you can choose before copying.
 
+## Ask AI
+
+Use **Ctrl+Alt+J** to ask a question by voice. Press it again to stop. Taleklar opens **Ask AI** with the response. Ask another question to continue the conversation. The dictation shortcut still inserts text in your active app. Ask AI answers stay in the app until you choose **Copy**.
+
+1. Choose **Danish** in **Settings → Audio and language** for Danish voice questions and answers. Download one speech model for voice input and one Qwen model under **Writing and summaries**. If you already have both, no additional model download is needed.
+2. **Ask AI** also accepts typed questions. Press Enter to send, Shift+Enter for a new line. **Edit question** puts an earlier question in the composer so you can correct it before sending again.
+3. **Auto** prefers Qwen 3.5 4B and can reuse other installed Qwen models. Choose a specific model under **Settings → Writing and summaries → Ask AI**. The app can switch from 9B to 4B if NVIDIA memory is low. It releases the model after each answer.
+4. To change the shortcut, click **Change** on the Ask AI page or select **Ask AI** in **Settings → Shortcut and paste → Global shortcut**. Choose a separate key from Dictate. On Wayland, assign a desktop shortcut to `/usr/bin/taleklar --ask`.
+
+### Optional web search
+
+Select **Search web once** before asking by voice or text. This sends keywords from the next question to Bing web and news search over HTTPS. The search provider receives the query and standard connection information. Only enable this for questions you want to share. Include the subject in a web follow-up, as previous messages are kept local. The switch resets after one question or when the window closes.
+
+Taleklar uses search snippets and titles, with links to open in your default browser. It does not retrieve the full articles. Results depend on availability and may be outdated, incomplete or incorrect. Check the original sources for important claims. Without relevant results the app offers a retry instead of presenting an offline answer as verified.
+
+### Conversation memory
+
+**New chat** clears the current conversation. Taleklar keeps up to 12 questions and answers in memory and uses up to four recent exchanges, shortened to fit the model. Closing the window keeps the background app running. Quitting the app clears the conversation. Questions and answers are excluded from dictation history. The same temporary prompt file handling as local writing applies.
+
 ## Use one button or a combination
 
-Under **Settings → Shortcut and paste**, click the current shortcut. Press one key such as **F8**, or a combination such as **Ctrl+Shift+9**. Review the choice and click **Use shortcut**. Choose **Reset** to return to Ctrl+Alt+K.
+Under **Settings → Shortcut and paste**, select **Dictate** or **Ask AI** and click the current shortcut. Press one key such as **F8**, or a combination such as **Ctrl+Shift+9**. Review the choice and click **Use shortcut**. Choose **Reset** to restore the default for the selected action.
 
 - A single letter, digit, arrow, Space or numpad key can work. A global shortcut may take that key away from other apps, including text editors. Pick an unused key. Windows checks for registration conflicts before saving.
 - On Windows you can also release a single modifier such as **RightCtrl** or choose **Mouse4**, **Mouse5** or **MiddleMouse**. The original action still works. A modifier may start dictation during other shortcuts. Try **Hold the shortcut to talk** for push-to-talk.

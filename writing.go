@@ -202,6 +202,20 @@ func (a *App) rewrite(ctx context.Context, raw, mode string, c Config) (string, 
 		return "", errors.New("too long for writing model")
 	}
 	prompt, list := writingPrompt(raw, mode, c, key)
+	result, e := a.generate(ctx, prompt, key, len(raw), false)
+	if e != nil {
+		return "", e
+	}
+	out := formatReply(result, list)
+	if mode == "short" {
+		out = removeEmptyBullets(out)
+	}
+	if out == "" || strings.Contains(out, "<|") || strings.Contains(out, "<think") || len(out) > 2*len(raw)+40 || (mode != "clean" && len(out) > len(raw)+20) || !plausible(raw, out, mode, c.Language) {
+		return "", errors.New("unverified model output")
+	}
+	return out, nil
+}
+func (a *App) generate(ctx context.Context, prompt, key string, size int, ask bool) (string, error) {
 	p := processors["vulkan"]
 	if a.processorReady(processors["cudawrite"]) && a.processorReady(processors["cuda"]) {
 		p = processors["cudawrite"]
@@ -216,7 +230,7 @@ func (a *App) rewrite(ctx context.Context, raw, mode string, c Config) (string, 
 		if useGPU {
 			dir = p.Dir
 		}
-		result, e := a.runWriter(ctx, prompt, key, dir, useGPU, len(raw))
+		result, e := a.runWriter(ctx, prompt, key, dir, useGPU, size, ask)
 		if e != nil && useGPU && ctx.Err() == nil {
 			useGPU = false
 			continue
@@ -224,17 +238,11 @@ func (a *App) rewrite(ctx context.Context, raw, mode string, c Config) (string, 
 		if e != nil {
 			return "", e
 		}
-		out := formatReply(result, list)
-		if mode == "short" {
-			out = removeEmptyBullets(out)
-		}
-		if out == "" || strings.Contains(out, "<|") || strings.Contains(out, "<think") || len(out) > 2*len(raw)+40 || (mode != "clean" && len(out) > len(raw)+20) || !plausible(raw, out, mode, c.Language) {
-			return "", errors.New("unverified model output")
-		}
-		return out, nil
+
+		return result, nil
 	}
 }
-func (a *App) runWriter(ctx context.Context, prompt, key, dir string, gpu bool, size int) (string, error) {
+func (a *App) runWriter(ctx context.Context, prompt, key, dir string, gpu bool, size int, ask bool) (string, error) {
 	f, e := os.CreateTemp(a.path(dir), "tekst-*.txt")
 	if e != nil {
 		return "", e
@@ -253,7 +261,10 @@ func (a *App) runWriter(ctx context.Context, prompt, key, dir string, gpu bool, 
 	defer cancel()
 	n := min(2200, max(96, size+44))
 	contextSize := "4096"
-	if size > 6500 {
+	if ask {
+		n = 512
+	}
+	if size > 6500 || ask && len(prompt) > 6100 {
 		contextSize = "8192"
 	}
 	args := []string{"-m", "../" + writers[key].Name, "-f", filepath.Base(f.Name()), "--no-conversation", "--no-display-prompt", "--no-warmup", "--offline", "--temp", "0.1", "--seed", "7", "-t", threads(), "-c", contextSize, "-b", "256", "-ub", "128", "-n", strconv.Itoa(n)}

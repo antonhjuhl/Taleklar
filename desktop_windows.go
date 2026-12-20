@@ -228,10 +228,13 @@ func desktop(a *App) {
 	inst, _, _ := kernel.NewProc("GetModuleHandleW").Call(0)
 	name := wide("TaleklarFloatingStatus")
 	var icon trayIcon
-	var key, buttonMods uintptr
-	var button buttonState
-	var poll bool
-	var pressed bool
+	type binding struct {
+		key, mods     uintptr
+		button        buttonState
+		poll, pressed bool
+	}
+	var keys [2]binding
+	var asking, online bool
 	var until time.Time
 	var caption string
 	var font, small uintptr
@@ -246,55 +249,66 @@ func desktop(a *App) {
 		case taskbar:
 			tray(0)
 		case keyMsg:
-			u("UnregisterHotKey", hwnd, 1)
+			a.Lock()
+			defer a.Unlock()
 			u("KillTimer", hwnd, 2)
 			u("KillTimer", hwnd, 3)
-			pressed, poll = false, false
-			a.Lock()
+			for i := range keys {
+				u("UnregisterHotKey", hwnd, uintptr(i+1))
+				keys[i] = binding{}
+			}
 			if a.keyTimer != nil {
-				a.Unlock()
 				return 0
 			}
-			mods, k := hotcode(a.s.Config.Hotkey)
-			key = k
-			if pollingKey(a.s.Config.Hotkey) {
-				poll, buttonMods = true, mods
-				button = buttonState{down: keyDown(key)}
-				a.s.Warning = ""
-				u("SetTimer", hwnd, 3, 16, 0)
-			} else if key == 0 || u("RegisterHotKey", hwnd, 1, mods|0x4000, key) == 0 {
-				a.s.Warning = "Shortcut already in use. Choose another in Settings."
-				if _, err := os.Stat(a.path("valg.json")); os.IsNotExist(err) {
-					for _, alt := range []string{"Ctrl+Alt+F9", "Ctrl+Shift+F8", "Ctrl+Alt+F10"} {
-						m, k := hotcode(alt)
-						if u("RegisterHotKey", hwnd, 1, m|0x4000, k) != 0 {
-							key = k
-							a.s.Config.Hotkey = alt
-							a.s.Warning = ""
-							writeJSON(a.path("valg.json"), a.s.Config)
-							break
+			a.s.Warning = ""
+			for i, combo := range []string{a.s.Config.Hotkey, a.s.Config.AskKey} {
+				if combo == "" {
+					continue
+				}
+				b := &keys[i]
+				b.mods, b.key = hotcode(combo)
+				b.poll = pollingKey(combo)
+				if b.poll {
+					b.button = buttonState{down: keyDown(b.key)}
+					u("SetTimer", hwnd, 3, 16, 0)
+				} else if b.key == 0 || u("RegisterHotKey", hwnd, uintptr(i+1), b.mods|0x4000, b.key) == 0 {
+					if i == 0 {
+						if _, err := os.Stat(a.path("valg.json")); os.IsNotExist(err) {
+							for _, alt := range []string{"Ctrl+Alt+F9", "Ctrl+Shift+F8", "Ctrl+Alt+F10"} {
+								m, k := hotcode(alt)
+								if !sameBinding(alt, a.s.Config.AskKey) && u("RegisterHotKey", hwnd, 1, m|0x4000, k) != 0 {
+									b.key, b.mods = k, m
+									a.s.Config.Hotkey = alt
+									writeJSON(a.path("valg.json"), a.s.Config)
+									break
+								}
+							}
+							if a.s.Config.Hotkey != combo {
+								continue
+							}
 						}
 					}
+					b.key = 0
+					a.s.Warning += []string{"Dictate", "Ask AI"}[i] + " shortcut unavailable. Choose another in Settings. "
 				}
-			} else {
-				a.s.Warning = ""
 			}
-			a.Unlock()
 		case 0x312:
-			a.Lock()
-			if poll || a.keyTimer != nil || a.s.State == "working" || wp != 1 || lp>>16 != key {
-				a.Unlock()
+			if wp < 1 || wp > 2 {
 				return 0
 			}
+			b := &keys[wp-1]
+			ask := wp == 2
+			a.Lock()
 			hold := a.s.Config.Hold
 			idle := a.s.State == "idle"
+			allowed := a.keyTimer == nil && !b.poll && lp>>16 == b.key && (idle || !hold && a.s.State == "recording" && ask == a.s.AskActive)
 			a.Unlock()
-			if !hold || idle {
-				a.hotkey()
-			}
-			if hold && idle {
-				pressed = true
-				u("SetTimer", hwnd, 2, 30, 0)
+			if allowed {
+				a.hotkey(ask)
+				if hold && idle {
+					b.pressed = true
+					u("SetTimer", hwnd, 2, 30, 0)
+				}
 			}
 		case trayMsg:
 			switch lp & 0xffff {
@@ -319,7 +333,7 @@ func desktop(a *App) {
 			return 3
 		case 0x201:
 			x, y := int(lp&65535), int((lp>>16)&65535)
-			if x >= 6 && x < 262 && y >= 26 && y < 54 {
+			if !asking && x >= 6 && x < 262 && y >= 26 && y < 54 {
 				a.Lock()
 				k := modes[(x-6)/64]
 				if a.pickMode(k) == nil {
@@ -388,14 +402,22 @@ func desktop(a *App) {
 					}
 					fill(176+i*5, 14-h/2, 3, h, 2, bar)
 				}
-				for i, title := range []string{"Original", "Clean", "Compact", "Summary"} {
-					x := 6 + i*64
-					col := muted
-					if modes[i] == mode {
-						fill(x, 27, 62, 23, 13, highlight)
-						col = bg
+				if asking {
+					label := "Ask AI   ·   Local conversation"
+					if online {
+						label = "Ask AI   ·   Web search"
 					}
-					printAt(title, x, 26, 62, 24, col, small, true)
+					printAt(label, 6, 26, width-12, 24, highlight, small, true)
+				} else {
+					for i, title := range []string{"Original", "Clean", "Compact", "Summary"} {
+						x := 6 + i*64
+						col := muted
+						if modes[i] == mode {
+							fill(x, 27, 62, 23, 13, highlight)
+							col = bg
+						}
+						printAt(title, x, 26, 62, 24, col, small, true)
+					}
 				}
 			} else {
 				fill(14, 24, 7, 7, 7, highlight)
@@ -413,42 +435,46 @@ func desktop(a *App) {
 			u("SetTimer", hwnd, 1, 80, 0)
 			u("PostMessageW", hwnd, 0x113, 1, 0)
 		case 0x113:
-			if wp == 3 {
-				if !poll {
-					return 0
-				}
-				down := keyDown(key)
-				if down == button.down {
-					return 0
-				}
-				a.Lock()
-				hold := a.s.Config.Hold
-				ready := a.keyTimer == nil && !a.closing
-				match := ready && (a.s.State == "idle" || !hold && a.s.State == "recording") && (key > 6 || !down || buttonMods == mouseModifiers())
-				trigger, stop := button.tick(down, match, hold)
-				if stop && a.s.State == "recording" {
-					a.toggle(true, false)
-				}
-				a.Unlock()
-				if trigger {
-					a.hotkey()
-				}
-				return 0
-			}
-			if wp == 2 {
-				if pressed && u("GetAsyncKeyState", key)&0x8000 == 0 {
-					pressed = false
-					u("KillTimer", hwnd, 2)
+			if wp == 2 || wp == 3 {
+				anyHeld := false
+				for i := range keys {
+					b := &keys[i]
+					if wp == 2 && !b.pressed || wp == 3 && !b.poll {
+						continue
+					}
+					down := keyDown(b.key)
+					if b.poll && down == b.button.down {
+						continue
+					}
+					ask := i == 1
 					a.Lock()
-					if a.s.State == "recording" {
-						a.toggle(true, false)
+					hold := a.s.Config.Hold
+					recording := a.s.State == "recording" && a.s.AskActive == ask
+					match := a.keyTimer == nil && !a.closing && (a.s.State == "idle" || !hold && recording) && (b.key > 6 || !down || b.mods == mouseModifiers())
+					trigger, stop := false, false
+					if b.poll {
+						trigger, stop = b.button.tick(down, match, hold)
+					} else {
+						b.pressed = down
+						anyHeld = anyHeld || down
+						stop = !down
+					}
+					if stop && recording {
+						a.beginRecording(true, false, ask)
 					}
 					a.Unlock()
+					if trigger {
+						a.hotkey(ask)
+					}
+				}
+				if wp == 2 && !anyHeld {
+					u("KillTimer", hwnd, 2)
 				}
 				return 0
 			}
 			a.Lock()
 			state, level, mode, theme = a.s.State, a.s.Level, a.s.CurrentMode, a.s.Config.Theme
+			asking, online = a.s.AskActive, a.s.AskWeb
 			since, stage := a.s.Since, a.s.Stage
 			a.Unlock()
 			smooth = max(level, smooth-8)
@@ -457,6 +483,9 @@ func desktop(a *App) {
 				sec := max(0, (time.Now().UnixMilli()-since)/1000)
 				stamp = fmt.Sprintf("%02d:%02d", sec/60, sec%60)
 				status = "Recording"
+				if asking {
+					status = "Listening"
+				}
 			} else if state == "working" {
 				status = stage
 			} else if time.Now().After(until) {
@@ -512,7 +541,15 @@ func desktop(a *App) {
 	}
 	tray(2)
 	u("UnregisterHotKey", hwnd, 1)
+	u("UnregisterHotKey", hwnd, 2)
 	u("DestroyWindow", hwnd)
 	gd("DeleteObject", font)
 	gd("DeleteObject", small)
+}
+
+func launchSource(link string) {
+	op, path := wide("open"), wide(link)
+	shell.NewProc("ShellExecuteW").Call(0, uintptr(unsafe.Pointer(op)), uintptr(unsafe.Pointer(path)), 0, 0, 1)
+	runtime.KeepAlive(op)
+	runtime.KeepAlive(path)
 }

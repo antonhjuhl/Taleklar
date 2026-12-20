@@ -45,6 +45,9 @@ func (a *App) restoreSettings() {
 		c.Summary = "ai"
 	}
 	c.AI = false
+	if c.AskModel != "" && !a.s.Ready[c.AskModel] {
+		c.AskModel = ""
+	}
 	for _, m := range []*string{&c.Editing, &c.Summary} {
 		if *m != "local" && !a.s.Ready[*m] {
 			*m = "local"
@@ -374,6 +377,9 @@ func (a *App) forget(k string) error {
 	}
 	if x, ok := writers[k]; ok {
 		c := a.s.Config
+		if c.AskModel == k {
+			c.AskModel = ""
+		}
 		if c.Editing == k {
 			c.Editing = "local"
 		}
